@@ -1,0 +1,10 @@
+.state__art {
+  width: 150px;
+  height: 150px;
+  border-radius: 34px;
+  object-fit: cover;
+  box-shadow: 0 12px 26px rgba(11, 42, 107, 0.2);
+}
+.state p {
+  max-width: 38ch;
+}

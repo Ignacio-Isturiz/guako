@@ -15,8 +15,8 @@ os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///./test-unused.db"
 # accident. An empty key means "not configured"; the network guard below is a second barrier.
 os.environ["AZURE_SPEECH_KEY"] = ""
 os.environ["AZURE_SPEECH_REGION"] = ""
-# OpenAI is paid: no test may use it, even by accident. No key = the paid provider is simply not in any chain.
-os.environ["OPENAI_API_KEY"] = ""
+# Anthropic is paid: no test may use it, even by accident. No key = the paid provider is simply not in any chain.
+os.environ["ANTHROPIC_API_KEY"] = ""
 # Langfuse off: tests never send traces, whatever the local .env says.
 os.environ["LANGFUSE_PUBLIC_KEY"] = ""
 os.environ["LANGFUSE_SECRET_KEY"] = ""
@@ -28,6 +28,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine  # noqa: E402
 
 import httpx  # noqa: E402
+import httpx2  # noqa: E402  (what the Anthropic SDK is built on)
 
 from app.conversation.deps import get_pronunciation_provider  # noqa: E402
 from app.llm.factory import get_analysis_llm_provider, get_llm_provider  # noqa: E402
@@ -96,19 +97,24 @@ def backoff_waits(monkeypatch: pytest.MonkeyPatch) -> list[float]:
 
 @pytest.fixture(autouse=True)
 def no_real_network(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A real HTTP request to Microsoft/Azure/OpenAI fails the test (a quota that is not recovered, or money).
+    """A real HTTP request to Microsoft/Azure/Anthropic fails the test (a quota that is not recovered, or money).
 
     Clients with a mock transport (httpx.MockTransport) are not affected. Other hosts are left
     alone: a few opt-in tests call Groq for real.
     """
-    real_handle = httpx.HTTPTransport.handle_request
 
-    def guarded(self: httpx.HTTPTransport, request: httpx.Request) -> httpx.Response:
-        if request.url.host.endswith(("microsoft.com", "azure.com", "openai.com")):
-            raise RuntimeError(f"Real paid-API call blocked in tests: {request.url.host}")
-        return real_handle(self, request)
+    def guard(transport: type) -> None:
+        real_handle = transport.handle_request
 
-    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", guarded)
+        def guarded(self, request):  # type: ignore[no-untyped-def]
+            if request.url.host.endswith(("microsoft.com", "azure.com", "anthropic.com")):
+                raise RuntimeError(f"Real paid-API call blocked in tests: {request.url.host}")
+            return real_handle(self, request)
+
+        monkeypatch.setattr(transport, "handle_request", guarded)
+
+    guard(httpx.HTTPTransport)
+    guard(httpx2.HTTPTransport)
 
 
 @pytest.fixture(autouse=True)

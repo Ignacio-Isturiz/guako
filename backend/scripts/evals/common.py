@@ -1,7 +1,7 @@
 """What every eval set shares: the run's identity, its spending, retries, failure reasons and the result file.
 
 COST. The LLM and speech calls go through the app's provider router, so a run can be completed when a free
-provider runs out (it falls back to OpenAI, which is paid). Every run therefore:
+provider runs out (it falls back to Claude, which is paid). Every run therefore:
   1. estimates its cost BEFORE sending anything, assuming every call is answered by the paid provider;
   2. refuses to start if the estimate is above ``--max-cost`` (default 2 USD), and
   3. runs with its own spending cap equal to ``--max-cost``: once the router's own estimate of what was spent
@@ -27,6 +27,7 @@ from typing import Any, TypeVar
 from app.config import Settings
 from app.llm.errors import LLMAuthError, LLMError, LLMOutputError, LLMRateLimitError, LLMTimeoutError
 from app.providers.errors import LLMExhausted, STTExhausted
+from app.providers.pricing import Pricing
 from app.providers.state import ProviderState
 from app.providers.types import Usage
 from app.stt.errors import NoSpeechError, STTError
@@ -62,11 +63,7 @@ def load_jsonl(path: Path) -> list[dict[str, Any]]:
 def llm_call_cost(cfg: Settings, prompt_chars: int, completion_tokens: int) -> float:
     """What one LLM call would cost on the paid provider (about 4 characters per token)."""
     usage = Usage(prompt_tokens=prompt_chars // 4, completion_tokens=completion_tokens)
-    return (usage.prompt_tokens * cfg.price_openai_llm_input_per_m + usage.completion_tokens * cfg.price_openai_llm_output_per_m) / 1_000_000
-
-
-def stt_cost(cfg: Settings, seconds: float) -> float:
-    return seconds / 60 * cfg.price_openai_stt_per_minute
+    return Pricing(cfg).cost("anthropic", "llm", usage)
 
 
 @dataclass

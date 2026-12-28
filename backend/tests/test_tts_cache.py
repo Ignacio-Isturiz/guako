@@ -15,7 +15,7 @@ class Named(FakeTTS):
 
 
 def test_each_provider_has_its_own_cache(tmp_path: Path) -> None:
-    """A phrase cached from Groq must not be served as if it were the OpenAI voice."""
+    """A phrase cached from Groq must not be served as if it were another voice."""
     from app.tts import TTSCache
 
     calls: list[str] = []

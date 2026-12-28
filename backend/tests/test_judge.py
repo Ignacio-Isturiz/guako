@@ -447,7 +447,7 @@ def test_only_the_pending_dimensions_are_run_again(seeded: Path) -> None:
 
 def test_the_judge_goes_through_the_router_with_the_analysis_use() -> None:
     class StubJudge:
-        name, model = "openai", "stub"
+        name, model = "anthropic", "stub"
 
         def generate_with_usage(self, prompt: str, response_model: type, *, system: str | None = None):  # type: ignore[no-untyped-def]
             from app.llm.base import LLMUsage
@@ -455,14 +455,14 @@ def test_the_judge_goes_through_the_router_with_the_analysis_use() -> None:
             return TurnJudgement(communication=JudgedDimension(score=4, rationale="ok", confidence=0.9)), LLMUsage(600, 120)
 
     state: ProviderState = make_state()
-    routed = RoutedLLM(ProviderRouter("llm", "analysis", [Route("openai", StubJudge())], state, classify_llm, llm_exhausted("analysis")))
+    routed = RoutedLLM(ProviderRouter("llm", "analysis", [Route("anthropic", StubJudge())], state, classify_llm, llm_exhausted("analysis")))
 
     result = judge_turn(routed, {"transcript": "I like trains very much", "tutor_prev": ""}, False)
 
     assert result["communication"]["score"] == 4
     aggregates, _ = state.drain()
     key = next(iter(aggregates))
-    assert key[1:] == ("openai", "llm", "analysis") and aggregates[key]["prompt_tokens"] == 600  # counted, with its use
+    assert key[1:] == ("anthropic", "llm", "analysis") and aggregates[key]["prompt_tokens"] == 600  # counted, with its use
 
 
 # --- confidence of the transcription ----------------------------------------------------------------------------------

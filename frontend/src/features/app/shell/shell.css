@@ -8,8 +8,8 @@
   flex-direction: column;
   gap: 1.1rem;
   padding: 1.2rem 1rem 1rem;
-  background: #fff;
-  border-right: 1px solid var(--app-line);
+  background: var(--glass-float);
+  border-right: 1px solid var(--glass-line);
 }
 .side__brand {
   display: flex;
@@ -165,8 +165,9 @@
   gap: 0.4rem;
   padding: 0.5rem 0.9rem;
   border-radius: 999px;
-  background: #fff;
-  border: 2px solid var(--app-line);
+  background: var(--glass-float);
+  border: 1px solid var(--glass-line);
+  box-shadow: var(--glass-shadow);
   font-family: var(--font-display);
   font-weight: 800;
   font-size: 0.95rem;
@@ -175,15 +176,17 @@
 .chip--sm {
   padding: 0.1rem 0.6rem;
   font-size: 0.78rem;
-  border-width: 1.5px;
-  background: #fff6e0;
+  box-shadow: none;
+  background: rgba(255, 199, 0, 0.22);
+}
+button.chip {
+  cursor: pointer;
 }
 .chip--streak {
+  min-height: 44px;
   color: rgba(11, 27, 68, 0.5);
 }
 .chip--streak.is-on {
-  background: #fff3d1;
-  border-color: var(--yellow);
   color: var(--red);
 }
 .chip--streak.is-warn {
@@ -201,8 +204,9 @@
   display: flex;
   padding: 3px;
   border-radius: 999px;
-  background: #fff;
-  border: 2px solid var(--app-line);
+  background: var(--glass-float);
+  box-shadow: var(--glass-shadow);
+  border: 1px solid var(--glass-line);
 }
 .lang button {
   min-width: 2.4rem;
@@ -248,68 +252,148 @@
   align-content: start;
 }
 
-/* ---------- Barra inferior (móvil) ---------- */
-.tabbar {
+/* ---------- Barra inferior (móvil): cápsula de vidrio ----------
+   Todas las posiciones salen de --i (apartado activo) y --wide (ancho del activo), con la misma curva,
+   así la píldora y los iconos se mueven juntos y se pueden interrumpir. */
+.tabbar,
+.top__gear {
   display: none;
 }
 @media (max-width: 860px) {
-  .side {
+  .side,
+  .top .lang {
     display: none;
   }
   .top {
-    padding-top: 1.1rem;
+    align-items: center;
+    padding: 1.1rem 0 1rem;
   }
-  .tabbar {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 60;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) 74px repeat(3, minmax(0, 1fr));
-    align-items: end;
-    padding: 0.4rem calc(0.4rem + var(--safe-right)) calc(0.5rem + var(--safe-bottom)) calc(0.4rem + var(--safe-left));
-    background: #fff;
-    border-top: 1px solid var(--app-line);
-    box-shadow: 0 -8px 24px rgba(11, 42, 107, 0.08);
+  .top h1 {
+    font-size: clamp(1.5rem, 6.8vw, 2.4rem);
   }
-  .tab {
-    display: grid;
-    justify-items: center;
-    gap: 2px;
-    padding: 0.35rem 0;
-    border-radius: 12px;
-    color: rgba(11, 27, 68, 0.55);
-    font-size: 0.68rem;
-    font-weight: 800;
+  .top__eyebrow:empty {
+    display: none;
   }
-  .tab.is-on {
-    color: var(--navy);
-  }
-  .tab.is-on .ic {
-    color: var(--red);
-  }
-  .tabbar__fab {
+  .top__gear {
     display: grid;
     place-items: center;
-    width: 62px;
-    height: 62px;
-    margin: -1.6rem auto 0;
-    border: 4px solid #fff;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--glass-line);
     border-radius: 50%;
-    background: var(--yellow);
-    color: var(--ink);
-    box-shadow: 0 8px 0 rgba(180, 130, 0, 0.35), 0 10px 20px rgba(0, 0, 0, 0.18);
+    background: var(--glass-float);
+    box-shadow: var(--glass-shadow);
+    color: var(--navy);
     cursor: pointer;
   }
-}
-@media (max-width: 520px) {
-  .top {
-    flex-direction: column;
-    align-items: flex-start;
+  .top__gear .ic {
+    transition: rotate 0.5s var(--ease-spring);
   }
-  .top__right {
-    width: 100%;
-    justify-content: space-between;
+  .top__gear:active .ic {
+    rotate: 70deg;
+  }
+  .tabbar {
+    --wide: 124px;
+    --move: 0.52s cubic-bezier(0.3, 1.25, 0.45, 1);
+    position: fixed;
+    left: calc(0.8rem + var(--safe-left));
+    right: calc(0.8rem + var(--safe-right));
+    bottom: calc(0.8rem + var(--safe-bottom));
+    z-index: 60;
+    display: block;
+    max-width: 520px;
+    margin: 0 auto;
+    padding: 7px;
+    border: 1px solid var(--glass-line);
+    border-radius: 999px;
+    background: var(--glass-float);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    box-shadow: var(--glass-shadow), 0 14px 34px rgba(11, 42, 107, 0.2);
+  }
+  .tabbar__track {
+    position: relative;
+    display: flex;
+    height: 52px;
+  }
+  .tab {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: calc((100% - var(--wide)) / 4);
+    overflow: hidden;
+    border-radius: 999px;
+    color: rgba(11, 27, 68, 0.72);
+    font: 800 0.86rem var(--font-body);
+    transition: width var(--move), color 0.25s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .tab.is-on {
+    width: var(--wide);
+    color: var(--navy);
+  }
+  .tab__ic {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    transition: color 0.25s ease;
+  }
+  .tab.is-on .tab__ic {
+    color: #fff;
+  }
+  .tab__label {
+    max-width: 0;
+    opacity: 0;
+    white-space: nowrap;
+    transition: max-width var(--move), opacity 0.2s ease;
+  }
+  .tab.is-on .tab__label {
+    max-width: 74px;
+    padding-left: 5px;
+    opacity: 1;
+    transition: max-width var(--move), opacity 0.25s 0.12s ease;
+  }
+  .tabbar__pill {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(var(--i, 0) * (100% - var(--wide)) / 4);
+    width: var(--wide);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.8);
+    box-shadow: inset 0 1px 1px #fff, 0 4px 14px rgba(11, 42, 107, 0.14);
+    transition: left var(--move);
+  }
+  .tabbar__pill i {
+    position: absolute;
+    top: 5px;
+    left: 6px;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: linear-gradient(150deg, #ff5a48, var(--red));
+    box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.5), 0 5px 12px rgba(232, 32, 26, 0.35);
+  }
+  .tab.is-on {
+    justify-content: flex-start;
+    padding-left: 6px;
+  }
+}
+@media (max-width: 345px) {
+  .tabbar {
+    --wide: 112px;
+  }
+  .tab {
+    font-size: 0.78rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tabbar {
+    --move: 0.01s linear;
   }
 }

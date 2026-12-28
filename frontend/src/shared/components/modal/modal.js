@@ -2,6 +2,7 @@
 // bloquea el scroll de la página y devuelve el foco al cerrar.
 // Los modales se apilan (por ejemplo, términos abiertos desde el login).
 import './modal.css'
+import { swipeToDismiss } from '@/core/gesture.js'
 const stack = []
 let locks = 0
 
@@ -64,6 +65,7 @@ export function createModal({ className = '', onClose } = {}) {
       clearTimeout(hideTimer)
       lastFocus = document.activeElement
       root.hidden = false
+      swipe.reset()
       void root.offsetWidth // fuerza el estilo inicial para que la entrada se anime
       root.classList.add('is-open')
       stack.push(api)
@@ -80,6 +82,16 @@ export function createModal({ className = '', onClose } = {}) {
       onClose?.()
     },
   }
+
+  // Deslizar hacia abajo cierra (solo si el modal no está desplazado; dentro de un área con scroll manda el scroll)
+  const scrolled = (el) => {
+    for (; el && el !== document.body; el = el.parentElement) if (el.scrollTop > 0) return true
+    return false
+  }
+  const swipe = swipeToDismiss(card, {
+    canStart: (e) => api.isOpen && !scrolled(e.target) && !e.target.closest('input, textarea, select'),
+    onDismiss: () => api.close(),
+  })
 
   root.addEventListener('click', (e) => {
     if (e.target.closest('[data-close]')) api.close()

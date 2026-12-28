@@ -1,11 +1,11 @@
-/* ---------- Tarjetas ---------- */
+/* ---------- Tarjetas (vidrio) ---------- */
 .card {
   position: relative;
   padding: clamp(1.1rem, 2vw, 1.5rem);
-  background: #fff;
+  background: var(--glass);
   border-radius: var(--radius);
-  box-shadow: 0 1px 0 rgba(11, 42, 107, 0.04), 0 12px 32px rgba(11, 42, 107, 0.08);
-  border: 1px solid rgba(11, 42, 107, 0.05);
+  box-shadow: var(--glass-shadow);
+  border: 1px solid var(--glass-line);
 }
 .card__eyebrow {
   margin-bottom: 0.6rem;

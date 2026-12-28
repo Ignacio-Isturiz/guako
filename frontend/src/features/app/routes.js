@@ -12,6 +12,7 @@ export const ROUTES = [
   { name: 'conversaciones', path: '/app/conversaciones' },
   { name: 'practica', path: '/app/practica' },
   { name: 'ejercicios', path: '/app/ejercicios' },
+  { name: 'perfil', path: '/app/perfil' },
   { name: 'ajustes', path: '/app/ajustes' },
 ]
 

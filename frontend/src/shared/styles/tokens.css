@@ -9,6 +9,18 @@
   --font-display: 'Baloo 2', 'Nunito', system-ui, sans-serif;
   --font-body: 'Nunito', system-ui, sans-serif;
 
+  /* Vidrio líquido de la app: superficie translúcida, borde con brillo y sombra suave.
+     El desenfoque (--glass-blur) solo va en lo que flota sobre contenido: en Android es caro. */
+  --glass: linear-gradient(150deg, rgba(255, 255, 255, 0.82), rgba(255, 255, 255, 0.5));
+  --glass-float: linear-gradient(150deg, rgba(255, 255, 255, 0.74), rgba(255, 255, 255, 0.46));
+  --glass-line: rgba(255, 255, 255, 0.9);
+  --glass-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.95), inset 0 -6px 14px rgba(255, 255, 255, 0.35), 0 10px 30px rgba(11, 42, 107, 0.1);
+  --glass-blur: blur(18px) saturate(1.7);
+
+  /* Curvas de movimiento */
+  --ease-spring: cubic-bezier(0.34, 1.45, 0.5, 1);
+  --ease-out: cubic-bezier(0.22, 0.8, 0.3, 1);
+
   --nav-h: calc(76px + var(--safe-top)); /* alto de la barra de la landing + zona segura de arriba */
 
   /* Zonas seguras (notch, barra de estado, barra de gestos). En la web valen 0 salvo en iPhone.

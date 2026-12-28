@@ -5,7 +5,8 @@ import { DEMO_MODE } from '@/features/app/data/config.js'
 import { loadHistory, LIVE_ASPECTS } from '@/features/app/data/history.js'
 import { errorText } from '@/features/app/data/sessions-api.js'
 import { esc } from '@/features/app/utils/html.js'
-import { icon } from '@/features/app/components/icon/icon.js'
+import { emptyState, errorState, talkButton } from '@/features/app/components/empty-state/empty-state.js'
+import { skeletonCard, loadingLabel } from '@/features/app/components/skeleton/skeleton.js'
 import { fmtDate } from '@/features/app/utils/format.js'
 import { aspectName, ASPECT_COLOR } from '@/features/app/utils/scores.js'
 
@@ -41,6 +42,7 @@ function chart(list, hidden, ASPECTS) {
 
 // 7. Progreso: evolución de los cinco puntajes a lo largo del tiempo
 export default {
+  refresh: true,
   head: () => ({ eyebrow: t('app.progress.eyebrow'), title: t('app.progress.title') }),
   render() {
     return `
@@ -66,8 +68,7 @@ export default {
       root.querySelectorAll('[data-range]').forEach((b) => b.classList.toggle('is-on', b.dataset.range === range))
       const list = inRange(all, range)
       if (list.length < 2) {
-        body.innerHTML = `<div class="card empty"><p>${t('app.progress.empty')}</p>
-          <button class="btn btn--primary" type="button" data-nav="/app/preparar">${icon('mic', 18)}${t('app.progress.emptyBtn')}</button></div>`
+        body.innerHTML = emptyState({ art: 'fluidez', text: t('app.progress.empty'), action: talkButton(t('app.progress.emptyBtn')) })
         return
       }
       const first = list[0]
@@ -142,19 +143,22 @@ export default {
       }
     })
     if (DEMO_MODE) return paint()
-    body.innerHTML = `<div class="card"><p>${t('app.progress.live.loading')}</p></div>`
     let gone = false
     scope.onCleanup(() => (gone = true))
-    loadHistory()
-      .then((history) => {
+    const load = async () => {
+      body.innerHTML = loadingLabel(t('app.progress.live.loading')) + skeletonCard(1) + skeletonCard(4)
+      try {
+        const history = await loadHistory()
         if (gone) return
         const scored = history.filter((c) => ASPECTS.every((a) => c.scores[a] != null))
         unscored = history.filter((c) => c.ended).length - scored.length
         all = scored.reverse()
         paint()
-      })
-      .catch((err) => {
-        if (!gone) body.innerHTML = `<div class="card empty"><p role="alert">${esc(errorText(err))}</p></div>`
-      })
+      } catch (err) {
+        if (!gone) body.innerHTML = errorState(errorText(err))
+      }
+    }
+    scope.listen(body, 'click', (e) => e.target.closest('[data-retry]') && load())
+    load()
   },
 }

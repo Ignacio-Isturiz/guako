@@ -1,6 +1,8 @@
 export default {
   auth: {
     close: 'Close',
+    emailExample: 'E.g. name@email.com',
+    usernameExample: 'E.g. ana.perez',
     loading: 'One moment…',
     show: 'Show password',
     hide: 'Hide password',

@@ -4,6 +4,12 @@ import { getExercises, checkAnswer, checkSpeech } from '@/features/app/data/exer
 import { errorText } from '@/features/app/data/sessions-api.js'
 import { openMic } from '@/features/app/services/recorder.js'
 import { speak, canSpeak } from '@/features/app/services/tts.js'
+import { hapticResult } from '@/core/native.js'
+import { shake, bump } from '@/core/motion.js'
+import { confetti } from '@/features/app/components/celebrate/celebrate.js'
+import { emptyState, errorState, talkButton } from '@/features/app/components/empty-state/empty-state.js'
+import { skeletonCard, loadingLabel } from '@/features/app/components/skeleton/skeleton.js'
+import { guakoArt } from '@/shared/assets/illustrations/index.js'
 import { icon } from '@/features/app/components/icon/icon.js'
 import { esc } from '@/features/app/utils/html.js'
 
@@ -166,6 +172,8 @@ export default {
       const ok = results.filter(Boolean).length
       host.innerHTML = `
         <section class="card ex__card ex__summary">
+          ${ok ? confetti() : ''}
+          <img class="party__art" src="${guakoArt(ok ? 'seguridad' : 'ritmo')}" alt="" width="190" height="190" />
           <h2 class="card__title">${K('summaryTitle')}</h2>
           <p class="ex__score"><strong>${ok}</strong> ${K('summaryOf', { total: results.length })}</p>
           ${
@@ -183,15 +191,22 @@ export default {
 
     function paint() {
       if (phase === 'loading') {
-        host.innerHTML = `<div class="card empty"><p>${icon('spinner', 24)} ${K('loading')}</p></div>`
+        host.innerHTML = loadingLabel(K('loading')) + skeletonCard(4)
       } else if (phase === 'empty') {
-        host.innerHTML = `<div class="card empty"><p>${K('empty')}</p>
-          <button class="btn btn--primary" type="button" data-nav="/app/preparar">${icon('mic', 18)}${t('app.nav.start')}</button></div>`
+        host.innerHTML = emptyState({ art: 'pena', text: K('empty'), action: talkButton() })
       } else if (phase === 'error') {
-        host.innerHTML = `<div class="card empty"><p role="alert">${esc(note)}</p>
-          <button class="btn btn--primary" type="button" data-reload>${t('app.report.live.retry')}</button></div>`
+        host.innerHTML = errorState(note, 'data-reload')
       } else if (phase === 'done') paintDone()
       else paintRun()
+    }
+
+    // Acierto o error: se siente (vibración) y se ve (rebote o sacudida)
+    function react() {
+      if (!answer) return
+      const ok = answer.result.correct
+      hapticResult(ok)
+      if (ok) bump(host.querySelector('.ex__verdict'))
+      else shake(host.querySelector('.ex__body'))
     }
 
     // ---- contestar ----
@@ -211,14 +226,17 @@ export default {
         note = errorText(err)
       } finally {
         busy = false
-        if (alive) paint()
+        if (alive) {
+          paint()
+          react()
+        }
       }
     }
 
     async function finishRecording() {
       clearTimeout(timer)
       const ex = current()
-      const recorded = await mic.stop()
+      const recorded = await mic.stop().catch(() => null) // sin audio: se avisa abajo
       mic.close() // apaga el micrófono entre intentos
       mic = null
       if (!alive) return
@@ -240,7 +258,10 @@ export default {
         note = errorText(err)
       } finally {
         rec = 'idle'
-        if (alive) paint()
+        if (alive) {
+          paint()
+          react()
+        }
       }
     }
 
@@ -262,8 +283,10 @@ export default {
     }
 
     const next = () => {
-      if (i + 1 >= round.exercises.length) phase = 'done'
-      else {
+      if (i + 1 >= round.exercises.length) {
+        phase = 'done'
+        hapticResult(true)
+      } else {
         i += 1
         answer = null
         note = ''

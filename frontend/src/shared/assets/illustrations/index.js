@@ -4,3 +4,8 @@
 const ROLES = import.meta.glob('./roles/*.webp', { eager: true, query: '?url', import: 'default' })
 
 export const roleArt = (name) => ROLES[`./roles/${name}.webp`]
+
+// Poses sueltas de Guako (guako/<nombre>.webp): las usan el hero de la landing y la app.
+const GUAKO = import.meta.glob('./guako/*.webp', { eager: true, query: '?url', import: 'default' })
+
+export const guakoArt = (name) => GUAKO[`./guako/${name}.webp`]

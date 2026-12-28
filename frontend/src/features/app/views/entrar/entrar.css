@@ -5,8 +5,7 @@
   place-items: center;
   padding: 1.5rem;
   background: var(--navy);
-  background-image: radial-gradient(rgba(255, 255, 255, 0.1) 1.7px, transparent 1.9px);
-  background-size: 22px 22px;
+  background-image: radial-gradient(90% 45% at 100% 0%, rgba(10, 124, 255, 0.75), transparent), radial-gradient(80% 40% at 0% 100%, rgba(255, 199, 0, 0.4), transparent), radial-gradient(60% 35% at 100% 90%, rgba(232, 32, 26, 0.4), transparent);
 }
 .gate__card {
   position: relative;
@@ -15,23 +14,11 @@
   justify-items: center;
   gap: 0.9rem;
   padding: 2.6rem 2rem 1.6rem;
-  background: #fff6e0;
-  border: 5px solid #fff;
-  border-radius: 10px 24px 12px 28px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  background: linear-gradient(180deg, #ffe7a6 0, #fff6df 40%, #fff 85%);
+  border: 1px solid var(--glass-line);
+  border-radius: 34px;
+  box-shadow: inset 0 1px 1px #fff, 0 24px 60px rgba(0, 0, 0, 0.35);
   text-align: center;
-  rotate: -1deg;
-}
-.gate__card::before {
-  content: '';
-  position: absolute;
-  top: -14px;
-  left: 50%;
-  width: 96px;
-  height: 26px;
-  margin-left: -48px;
-  background: rgba(255, 226, 140, 0.9);
-  transform: rotate(-3deg);
 }
 .gate__mascot {
   margin-top: -4.4rem;

@@ -36,7 +36,7 @@ T = TypeVar("T")
 
 @dataclass
 class Route:
-    name: str  # groq, gemini, openai
+    name: str  # groq, gemini, anthropic
     provider: Any
 
     @property

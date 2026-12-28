@@ -30,7 +30,7 @@ Antes de enviar, compara con lo que pide la consola ese día: Google cambia los 
 - Enlace para borrar la cuenta: `https://<dominio-web>/delete-account`
 - La app también lo permite dentro: Ajustes → "Borrar mi cuenta y mis datos".
 
-**¿Se comparten datos con terceros?** No. Groq, OpenAI, Google (Gemini), Azure Speech, Langfuse y el
+**¿Se comparten datos con terceros?** No. Groq, Anthropic, Google (Gemini), Azure Speech, Langfuse y el
 alojamiento procesan los datos **en nombre de Guako** (proveedores de servicio): según las reglas de Play eso
 no cuenta como "compartir". No hay anuncios ni venta de datos.
 

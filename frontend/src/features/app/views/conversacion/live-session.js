@@ -4,10 +4,13 @@ import { openMic } from '@/features/app/services/recorder.js'
 import { createSession, startOpening, sendTurn, replyAudioSrc, endSession } from '@/features/app/data/sessions-api.js'
 import { speak, stopSpeaking } from '@/features/app/services/tts.js'
 
+const START_TIMEOUT_MS = 15000 // si la voz de Guako no empieza a sonar en este tiempo, se sigue sin ella
+
 export function createLiveSession({ level, topic, role }) {
   let mic = null
   let sessionId = null
   let ended = false
+  let disposed = false
   // <audio> de la última respuesta. Se crea apenas llega el turno, así el navegador ya la está
   // descargando mientras se pinta el texto, y suena en cuanto hay datos (sin esperar el archivo entero).
   let player = null
@@ -46,17 +49,27 @@ export function createLiveSession({ level, topic, role }) {
       return sessionId
     },
 
-    // Primero el micrófono (si no hay permiso no se crea una sesión vacía) y luego la sesión
+    // Primero el micrófono (si no hay permiso no se crea una sesión vacía) y luego la sesión.
+    // Se puede repetir (botón "Activar micrófono"): si la sesión ya existe, solo reabre el micrófono.
     async open() {
-      mic = await openMic()
+      mic?.close()
+      mic = null
+      const opened = await openMic()
+      if (disposed) {
+        opened.close() // salió de la pantalla mientras aceptaba el permiso
+        return false
+      }
+      mic = opened
+      if (sessionId != null) return true
       try {
         sessionId = (await createSession({ level, topic, role })).id
       } catch (e) {
-        mic.close()
+        mic?.close()
         mic = null
         throw e
       }
       // "Guardar mi audio" no se envía aquí: el backend copia en la sesión la autorización guardada.
+      return true
     },
 
     // Guako habla primero: pide su frase de apertura y deja lista su voz. Devuelve { turnNumber, text }.
@@ -88,8 +101,17 @@ export function createLiveSession({ level, topic, role }) {
           return speak(spokenText).then(resolve, resolve)
         }
         stopPlayback()
-        player.onended = player.onerror = () => resolve()
-        player.play().catch(() => resolve())
+        const audio = player
+        // iOS puede pausar el audio por su cuenta o no arrancarlo nunca sin avisar con "ended" ni "error":
+        // sin estas dos salidas la pantalla se quedaría esperando y no dejaría volver a hablar.
+        const watchdog = setTimeout(() => audio.currentTime === 0 && resolve(), START_TIMEOUT_MS)
+        const done = () => {
+          clearTimeout(watchdog)
+          resolve()
+        }
+        audio.onended = audio.onerror = done
+        audio.onpause = () => audio.paused && done()
+        audio.play().catch(done)
       })
     },
     stopPlayback,
@@ -108,6 +130,7 @@ export function createLiveSession({ level, topic, role }) {
     },
 
     dispose() {
+      disposed = true
       forgetAudio()
       mic?.close()
       mic = null

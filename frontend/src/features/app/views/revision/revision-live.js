@@ -3,6 +3,8 @@
 // consentimiento, así que aquí se puede reproducir únicamente la voz de Guako.
 import { t } from '@/core/i18n.js'
 import { getTurns, getReport, fetchReplyAudio, errorText } from '@/features/app/data/sessions-api.js'
+import { skeletonCard, loadingLabel } from '@/features/app/components/skeleton/skeleton.js'
+import { errorState } from '@/features/app/components/empty-state/empty-state.js'
 import { icon } from '@/features/app/components/icon/icon.js'
 import { esc } from '@/features/app/utils/html.js'
 import { markText } from '@/features/app/utils/mark-text.js'
@@ -10,11 +12,7 @@ import { flagButton, openFlagReply } from '@/features/app/components/flag-reply/
 
 export const liveReviewHead = () => ({ eyebrow: t('app.review.eyebrow'), title: t('app.review.title') })
 
-const failed = (err) => `
-  <div class="card empty">
-    <p role="alert">${esc(errorText(err))}</p>
-    <button class="btn btn--primary" type="button" data-retry>${t('app.report.live.retry')}</button>
-  </div>`
+const failed = (err) => errorState(errorText(err))
 
 // Errores de gramática del informe, agrupados por número de turno
 function errorsByTurn(report) {
@@ -93,7 +91,7 @@ export function renderLiveReview(p) {
     return `<div class="card empty"><p>${t('app.review.notFound')}</p>
       <button class="btn btn--primary" type="button" data-nav="/app/conversaciones">${t('app.report.backList')}</button></div>`
   }
-  return `<div id="reviewBody" aria-live="polite"><div class="card"><p>${icon('spinner', 22)} ${t('app.review.live.loading')}</p></div></div>`
+  return `<div id="reviewBody" aria-live="polite">${loadingLabel(t('app.review.live.loading'))}${skeletonCard(2)}${skeletonCard(3)}</div>`
 }
 
 export function initLiveReview(root, p, scope) {

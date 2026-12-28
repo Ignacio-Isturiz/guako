@@ -10,6 +10,7 @@ import { confirmDialog } from '@/features/app/components/confirm-dialog/confirm-
 import { readSetup, clearSetup } from '@/features/app/data/setup.js'
 import { icon } from '@/features/app/components/icon/icon.js'
 import { esc } from '@/features/app/utils/html.js'
+import { celebrate } from '@/features/app/components/celebrate/celebrate.js'
 import { toast } from '@/features/app/components/toast/toast.js'
 import { registerActivity } from '@/features/app/data/streak.js'
 import { explain, gloss } from '@/features/app/utils/explain.js'
@@ -25,7 +26,9 @@ const MOOD = { idle: 'mic', listening: 'ear', thinking: 'bulb', speaking: 'volum
 const MIN_HOLD = 450 // ms mínimos manteniendo la barra para que cuente como "hablé"
 
 // Errores tras los que no tiene sentido seguir intentando hablar en esta sesión
-const FATAL = new Set(['unauthorized', 'session_not_found', 'session_ended', 'daily_limit_reached', 'unsafe_scene', 'terms_required', 'micDenied', 'noMic', 'micUnsupported'])
+const FATAL = new Set(['unauthorized', 'session_not_found', 'session_ended', 'daily_limit_reached', 'unsafe_scene', 'terms_required', 'micUnsupported'])
+// Errores del micrófono que se arreglan volviendo a pedirlo desde un toque (iOS lo exige tras un rechazo)
+const MIC_ERRORS = new Set(['micDenied', 'micDeniedIos', 'noMic'])
 
 // El tutor trabaja en inglés: el tema se manda en inglés aunque la interfaz esté en español
 const apiTopic = (s) => (s.topicId === 'custom' ? s.custom.trim() : en.topics[s.topicId].name).slice(0, 200)
@@ -161,7 +164,10 @@ export default {
       toast(errorText(err))
       if (err.code === 'unauthorized') clearSession() // la cookie venció: la app vuelve a pedir el ingreso
       if (FATAL.has(err.code)) dead = true
+      if (MIC_ERRORS.has(err.code)) addReconnect(t('app.talk.enableMic'))
     }
+    const addReconnect = (label) =>
+      line.insertAdjacentHTML('beforeend', `<button class="btn btn--glass" type="button" id="reconnect">${icon('mic', 18)}${label}</button>`)
 
     // Conversación real: envía el audio, espera la respuesta del tutor y la reproduce
     const processLive = async () => {
@@ -250,6 +256,14 @@ export default {
       live ? processLive() : processUser()
     }
 
+    // Cierre de la conversación: celebración sobre el informe, que se va preparando detrás
+    const celebrateEnd = (s) =>
+      celebrate({
+        title: t('app.celebrate.title'),
+        text: s.recoveredToday ? t('app.home.streakSaved', { n: s.recoveriesLeft }) : t('app.celebrate.text'),
+        button: t('app.celebrate.button'),
+      })
+
     const finish = async () => {
       if (finished) return
       finished = true
@@ -269,7 +283,7 @@ export default {
         if (userTurns === 0) return navigate('/app/inicio') // sin turnos no hay informe
         const s = await registerActivity()
         navigate(`/app/informe/${live.id}`)
-        if (s.recoveredToday) toast(t('app.home.streakSaved', { n: s.recoveriesLeft }))
+        celebrateEnd(s)
         return
       }
       if (userTurns === 0) {
@@ -289,7 +303,7 @@ export default {
       // Terminar una conversación es la acción clave del día: suma a la racha
       const s = await registerActivity()
       navigate(`/app/informe/${id}`)
-      if (s.recoveredToday) toast(t('app.home.streakSaved', { n: s.recoveriesLeft }))
+      celebrateEnd(s)
     }
 
     const askEnd = async () => {
@@ -327,6 +341,9 @@ export default {
       keyBtn.setPointerCapture?.(e.pointerId)
       start()
     })
+    // iPhone: sin esto, mantener presionado abre la selección de texto o el menú y corta la grabación
+    scope.listen(keyBtn, 'touchstart', (e) => e.preventDefault(), { passive: false })
+    scope.listen(keyBtn, 'contextmenu', (e) => e.preventDefault())
     scope.listen(keyBtn, 'pointerup', release)
     scope.listen(keyBtn, 'pointercancel', release)
 
@@ -409,17 +426,35 @@ export default {
         setKey()
       }
       scope.listen(line, 'click', (e) => {
+        if (e.target.closest('#reconnect')) return connect()
         if (busy || !e.target.closest('#retryOpening')) return
         runOpening()
       })
-      live
-        .open()
-        .then(runOpening)
-        .catch((err) => {
+      // Abre el micrófono y la sesión. Desde el botón corre dentro del toque, que es lo que iOS pide.
+      let connecting = false
+      const connect = async () => {
+        if (connecting || finished) return
+        connecting = true
+        busy = true
+        setKey()
+        try {
+          if (!(await live.open())) return
+          if (!lastGuako && !userTurns) return await runOpening()
+          line.innerHTML = `<p class="talk__en">${esc(lastGuako)}</p>`
+          setState('idle')
+          busy = false
+          setKey()
+        } catch (err) {
+          if (finished) return
           setState('idle')
           showError(err)
+          if (!FATAL.has(err.code) && !MIC_ERRORS.has(err.code)) addReconnect(t('app.report.live.retry'))
           setKey()
-        })
+        } finally {
+          connecting = false
+        }
+      }
+      connect()
       return
     }
 

@@ -5,7 +5,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  margin-bottom: 1.2rem;
+}
+.pex--after {
+  order: 1; /* se llegó por un acceso directo: primero lo que se eligió */
 }
 .pex .card__sub {
   margin: 0;
@@ -18,6 +20,7 @@
 }
 .plist {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.9rem;
   max-height: calc(100vh - 8rem);
   overflow: auto;
@@ -133,6 +136,51 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .plist {
-    max-height: 320px;
+    max-height: 420px;
   }
+  .pcard {
+    order: 1; /* en el celular primero va lo que se practica y luego la lista */
+  }
+  .plist {
+    order: 2;
+  }
+}
+.practice > .seg {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+@media (max-width: 520px) {
+  .practice > .seg {
+    justify-self: stretch;
+  }
+  .practice > .seg button {
+    flex: 1;
+    padding-inline: 0.2rem;
+  }
+}
+.pcard__options {
+  display: grid;
+  gap: 0.6rem;
+  width: min(100%, 460px);
+}
+.pcard__option {
+  padding: 0.85rem 1rem;
+  border: 2px solid rgba(11, 42, 107, 0.14);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.75);
+  color: var(--navy);
+  font: 700 1.05rem var(--font-body);
+  cursor: pointer;
+  transition: scale 0.35s var(--ease-spring);
+}
+.pcard__option:active:not(:disabled) {
+  scale: 0.96;
+}
+.pcard__option.is-right {
+  border-color: #1aa05a;
+  background: rgba(26, 160, 90, 0.14);
+}
+.pcard__option.is-wrong {
+  border-color: var(--red);
+  background: rgba(232, 32, 26, 0.09);
 }

@@ -1,21 +1,50 @@
 .toast {
   position: fixed;
   left: 50%;
-  bottom: 1.6rem;
+  bottom: calc(1.6rem + var(--safe-bottom));
   z-index: 300;
-  padding: 0.7rem 1.2rem;
-  border-radius: 999px;
-  background: var(--navy);
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  padding: 0.75rem 1.2rem;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 22px;
+  background: rgba(11, 42, 107, 0.86);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   color: #fff;
   font-weight: 700;
   font-size: 0.92rem;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.3);
-  transform: translate(-50%, 20px);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.35), 0 12px 28px rgba(11, 27, 68, 0.3);
+  transform: translate(-50%, 24px) scale(0.92);
   opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.25s ease, transform 0.25s ease;
+  visibility: hidden;
+  transition: opacity 0.25s ease, visibility 0.25s, transform 0.45s var(--ease-spring);
 }
 .toast.is-on {
   opacity: 1;
+  visibility: visible;
   transform: translate(-50%, 0);
+}
+.toast__action {
+  flex: none;
+  min-height: 32px;
+  padding: 0 0.2rem;
+  border: 0;
+  background: none;
+  color: var(--yellow);
+  font: 800 0.95rem var(--font-body);
+  cursor: pointer;
+}
+@media (max-width: 860px) {
+  .is-app .toast {
+    bottom: calc(6.4rem + var(--safe-bottom)); /* encima de la barra inferior */
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    transition: opacity 0.2s ease, visibility 0.2s;
+  }
 }

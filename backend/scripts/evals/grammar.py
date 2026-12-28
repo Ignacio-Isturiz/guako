@@ -139,7 +139,7 @@ def plan(cfg: Any, repeats: int, limit: int | None = None) -> Plan:
         estimated_cost_usd=per_round * repeats,
         notes=[
             f"{len(cases)} cases x {repeats} repetitions, grammar prompt v{PROMPT_VERSION}, router use 'analysis'",
-            f"assumes every call is answered by OpenAI {cfg.openai_llm_model} (the analysis order is '{cfg.llm_analysis_order}')",
+            f"assumes every call is answered by Claude {cfg.anthropic_model} (the analysis order is '{cfg.llm_analysis_order}')",
         ],
     )
 

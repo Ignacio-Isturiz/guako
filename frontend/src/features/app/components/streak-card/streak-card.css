@@ -1,0 +1,77 @@
+/* ---------- Tarjeta de la racha ---------- */
+.streak {
+  display: grid;
+  gap: 0.6rem;
+}
+.streak__big {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: rgba(11, 27, 68, 0.3);
+}
+.streak__big.is-on {
+  color: var(--red);
+}
+.streak__big strong {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 3.6rem;
+  line-height: 1;
+  color: var(--navy);
+}
+.streak__text {
+  font-weight: 600;
+  line-height: 1.45;
+  color: rgba(11, 27, 68, 0.7);
+}
+.streak__text b {
+  color: var(--navy);
+}
+.streak.is-risk .streak__text {
+  color: var(--red);
+}
+.streak__lives {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: rgba(11, 27, 68, 0.55);
+}
+.week {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: 0.4rem;
+}
+.week__day {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.week__day i {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(11, 42, 107, 0.07);
+  color: #fff;
+}
+.week__day.is-done i {
+  background: var(--yellow);
+  color: var(--ink);
+}
+.week__day.is-saved i {
+  background: var(--blue);
+  color: #fff;
+}
+.week__day.is-today i {
+  box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--navy);
+}
+.week__day small {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: rgba(11, 27, 68, 0.55);
+  text-transform: uppercase;
+}

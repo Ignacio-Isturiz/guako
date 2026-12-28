@@ -168,9 +168,9 @@ export const LEGAL = {
           ],
           ul: [
             `Servicios de alojamiento e infraestructura en la nube.`,
-            `Proveedores de inteligencia artificial que transcriben tu voz, generan las respuestas de Guako y analizan tu inglés: Groq, OpenAI y Google (Gemini).`,
+            `Proveedores de inteligencia artificial que transcriben tu voz, generan las respuestas de Guako y analizan tu inglés: Groq, Anthropic (Claude) y Google (Gemini).`,
             `Microsoft Azure Speech, que evalúa tu pronunciación cuando autorizas guardar tu audio.`,
-            `OpenAI, que revisa de forma automática que los mensajes no tengan contenido dañino (moderación).`,
+            `Anthropic, que revisa de forma automática que los mensajes no tengan contenido dañino (moderación).`,
             `Langfuse, que usamos para medir la calidad y los errores del Servicio. Recibe las transcripciones y las respuestas de tus conversaciones, nunca el audio, con los correos y teléfonos ocultos e identificadas solo con un número interno.`,
             `Servicios de envío de correo electrónico (por ejemplo, para los códigos OTP).`,
             `Proveedores de pagos y de analítica, si aplican.`,
@@ -412,9 +412,9 @@ export const LEGAL = {
           ],
           ul: [
             `Hosting and cloud infrastructure services.`,
-            `Artificial-intelligence providers that transcribe your voice, write Guako's replies and analyse your English: Groq, OpenAI and Google (Gemini).`,
+            `Artificial-intelligence providers that transcribe your voice, write Guako's replies and analyse your English: Groq, Anthropic (Claude) and Google (Gemini).`,
             `Microsoft Azure Speech, which assesses your pronunciation when you allow us to keep your audio.`,
-            `OpenAI, which automatically checks that messages contain no harmful content (moderation).`,
+            `Anthropic, which automatically checks that messages contain no harmful content (moderation).`,
             `Langfuse, which we use to measure the quality and errors of the Service. It receives the transcripts and replies of your conversations, never the audio, with emails and phone numbers hidden and identified only by an internal number.`,
             `Email delivery services (for example, for OTP codes).`,
             `Payment and analytics providers, if applicable.`,

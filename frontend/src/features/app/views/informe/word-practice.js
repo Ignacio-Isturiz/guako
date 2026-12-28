@@ -64,7 +64,7 @@ export function createWordPractice(root, sessionId, scope) {
   async function finish(word) {
     clearTimeout(timer)
     const it = items.get(word)
-    const rec = await mic.stop()
+    const rec = await mic.stop().catch(() => null) // sin audio: se avisa abajo
     mic.close() // apaga el micrófono entre intentos (si no, el navegador sigue mostrando "grabando")
     mic = null
     if (!alive) return

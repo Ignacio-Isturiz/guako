@@ -24,6 +24,11 @@ def parse_order(value: str) -> list[str]:
 
 def _check_order(value: str, allowed: set[str]) -> str:
     names = parse_order(value)
+    if "openai" in names:
+        # Retired provider. A deployment whose variables still name it must start anyway: Claude takes its place
+        # where it can (text), and it is dropped where Anthropic has no service (speech).
+        names = [("anthropic" if "anthropic" in allowed else "") if n == "openai" else n for n in names]
+        names = [n for i, n in enumerate(names) if n and not (n == "anthropic" and "anthropic" in names[:i])]
     if not names:
         raise ValueError("the provider order is empty")
     unknown = [n for n in names if n not in allowed]
@@ -111,11 +116,12 @@ class Settings(BaseSettings):
     # --- Provider router: which provider serves each capability, in order ----
     # Names separated by commas; the first one that is healthy, within quota and (if paid) within the
     # budget answers, the next ones are the backup. A provider without an API key is skipped with a warning.
-    # Free: groq, gemini. Paid: openai.
-    llm_conversation_order: str = "groq,openai,gemini"  # latency matters
-    llm_analysis_order: str = "openai,groq,gemini"  # background: protects the conversation's free quota
-    stt_order: str = "groq,openai"
-    tts_order: str = "groq,openai"  # free quota first (Groq Orpheus: 100 requests a day for the whole organisation)
+    # Free: groq, gemini. Paid: anthropic (text only: Anthropic has no speech-to-text or text-to-speech API).
+    llm_conversation_order: str = "anthropic,groq,gemini"  # latency matters
+    llm_analysis_order: str = "anthropic,groq,gemini"  # background
+    stt_order: str = "groq"
+    # Groq Orpheus: 100 requests a day for the whole organisation. When it runs out the browser's voice reads the reply.
+    tts_order: str = "groq"
     # Stop using a provider for a capability after this many requests a day, before it answers 429
     # ("provider:capability=count,..."; capability = llm, stt or tts). Cache hits do not count.
     provider_daily_caps: str = "groq:tts=90"
@@ -128,21 +134,18 @@ class Settings(BaseSettings):
     breaker_quota_wait_seconds: float = Field(default=60.0, gt=0)
     breaker_max_open_seconds: float = Field(default=3600.0, gt=0)  # also used after an auth error
 
-    # Spending cap for paid providers (USD, estimated by us, not OpenAI's invoice). 0 disables paid providers.
+    # Spending cap for paid providers (USD, estimated by us, not Anthropic's invoice). 0 disables paid providers.
     paid_budget_usd: float = Field(default=5.0, ge=0)
     paid_budget_period: Literal["day", "month", "total"] = "month"
     paid_budget_warn_fraction: float = Field(default=0.8, gt=0, le=1)
-    # OpenAI models and prices. Prices are NOT verified: the sources found were old and listed these
-    # models as deprecated. Check platform.openai.com/pricing, set them here, then set the flag to true.
-    openai_llm_model: str = "gpt-4o-mini"
-    openai_stt_model: str = "whisper-1"  # needs word timestamps and a prompt: whisper-1
-    openai_prices_confirmed: bool = False
-    price_openai_llm_input_per_m: float = 0.15  # USD per million input tokens
-    price_openai_llm_output_per_m: float = 0.60  # USD per million output tokens
-    price_openai_stt_per_minute: float = 0.006  # USD per minute of audio
-    price_openai_tts_per_minute: float = 0.015  # USD per minute of generated audio (an estimate by OpenAI)
-    # The speech API does not report usage, so its cost is estimated from the audio length; be pessimistic.
-    tts_cost_safety_factor: float = Field(default=1.3, ge=1.0)
+    # Claude (Anthropic): see paid_budget_usd. Effort = how much it thinks (low, medium, high, xhigh, max).
+    anthropic_api_key: SecretStr | None = None
+    anthropic_model: str = "claude-haiku-5-5"
+    anthropic_conversation_effort: Literal["low", "medium", "high", "xhigh", "max"] = "low"  # the learner is waiting
+    anthropic_analysis_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
+    # USD per million tokens. Empty = the list price of the model (app/providers/pricing.py).
+    price_anthropic_input_per_m: float | None = None
+    price_anthropic_output_per_m: float | None = None
     # Background jobs of the API process (usage flush, retry of pending analyses). Off in tests.
     background_tasks_enabled: bool = True
 
@@ -151,10 +154,6 @@ class Settings(BaseSettings):
     tts_voice: str = "hannah"
     tts_timeout_seconds: float = Field(default=10.0, gt=0)
     tts_cache_dir: str = "cache/tts"
-    # OpenAI is paid (see paid_budget_usd). The voice is part of the cache key.
-    openai_api_key: SecretStr | None = None
-    openai_tts_model: str = "gpt-4o-mini-tts"
-    openai_tts_voice: str = "alloy"
 
     # --- Azure Speech (Pronunciation Assessment; free F0 plan) ----
     azure_speech_key: SecretStr | None = None
@@ -162,9 +161,9 @@ class Settings(BaseSettings):
     azure_speech_timeout_seconds: float = Field(default=20.0, gt=0)
 
     # --- Safety: moderation, prompt injection and legal consent ----
-    # OpenAI's moderation endpoint (free; reuses openai_api_key). Without that key moderation is off.
+    # A small Claude model classifies the texts (reuses anthropic_api_key). Without that key moderation is off.
     moderation_enabled: bool = True
-    moderation_model: str = "omni-moderation-latest"
+    moderation_model: str = "claude-haiku-5-5"
     moderation_timeout_seconds: float = Field(default=3.0, gt=0)
     # When the moderation service fails: False = the turn goes on unchecked (logged); True = the safe reply is used.
     moderation_fail_closed: bool = False
@@ -193,12 +192,12 @@ class Settings(BaseSettings):
     @field_validator("llm_conversation_order", "llm_analysis_order")
     @classmethod
     def _check_llm_order(cls, value: str) -> str:
-        return _check_order(value, {"groq", "gemini", "openai"})
+        return _check_order(value, {"groq", "gemini", "anthropic"})
 
     @field_validator("stt_order", "tts_order")
     @classmethod
     def _check_speech_order(cls, value: str) -> str:
-        return _check_order(value, {"groq", "openai"})
+        return _check_order(value, {"groq"})
 
     @field_validator("provider_daily_caps")
     @classmethod

@@ -13,7 +13,7 @@ from app.config import Settings, parse_caps
 from app.conversation.nodes import make_synthesize
 from app.llm.base import LLMUsage
 from app.llm.errors import LLMAuthError, LLMOutputError, LLMProviderError, LLMRateLimitError
-from app.llm.openai_llm import OpenAIProvider
+from app.llm.anthropic_llm import AnthropicProvider
 from app.llm.schemas import TutorReply
 from app.providers import chains
 from app.providers.context import set_call_context
@@ -53,7 +53,7 @@ class Clock:
 
 
 def cfg(**overrides) -> Settings:  # type: ignore[no-untyped-def]
-    base = {"groq_api_key": SecretStr("g"), "gemini_api_key": SecretStr("m"), "openai_api_key": SecretStr("o")}
+    base = {"groq_api_key": SecretStr("g"), "gemini_api_key": SecretStr("m"), "anthropic_api_key": SecretStr("o")}
     return Settings(_env_file=None, **{**base, **overrides})  # type: ignore[arg-type]
 
 
@@ -113,25 +113,25 @@ def tts_chain(state: ProviderState, *voices: StubVoice) -> RoutedTTS:
 
 
 def test_a_429_makes_the_router_use_the_next_provider() -> None:
-    groq, openai = StubLLM("groq", error=LLMRateLimitError("429")), StubLLM("openai")
+    groq, anthropic = StubLLM("groq", error=LLMRateLimitError("429")), StubLLM("anthropic")
 
-    llm = llm_chain(make_state(), groq, openai)
+    llm = llm_chain(make_state(), groq, anthropic)
 
-    assert ask(llm) == "from openai"
-    assert (groq.calls, openai.calls) == (1, 1) and llm.name == "openai" and llm.used_fallback is True
+    assert ask(llm) == "from anthropic"
+    assert (groq.calls, anthropic.calls) == (1, 1) and llm.name == "anthropic" and llm.used_fallback is True
 
 
 def test_the_first_provider_answers_and_the_rest_are_untouched() -> None:
-    groq, openai = StubLLM("groq"), StubLLM("openai")
+    groq, anthropic = StubLLM("groq"), StubLLM("anthropic")
 
-    llm = llm_chain(make_state(), groq, openai)
+    llm = llm_chain(make_state(), groq, anthropic)
 
-    assert ask(llm) == "from groq" and openai.calls == 0 and llm.used_fallback is False
+    assert ask(llm) == "from groq" and anthropic.calls == 0 and llm.used_fallback is False
 
 
 def test_the_next_call_tries_the_first_provider_again() -> None:
-    groq, openai = StubLLM("groq", error=LLMProviderError("503")), StubLLM("openai")
-    llm = llm_chain(make_state(), groq, openai)
+    groq, anthropic = StubLLM("groq", error=LLMProviderError("503")), StubLLM("anthropic")
+    llm = llm_chain(make_state(), groq, anthropic)
     ask(llm)
 
     groq.error = None
@@ -141,17 +141,17 @@ def test_the_next_call_tries_the_first_provider_again() -> None:
 
 def test_every_call_is_counted_per_provider_with_its_tokens_and_the_fallback() -> None:
     state = make_state()
-    llm = llm_chain(state, StubLLM("groq", error=LLMRateLimitError("429")), StubLLM("openai", prompt_tokens=300, completion_tokens=40))
+    llm = llm_chain(state, StubLLM("groq", error=LLMRateLimitError("429")), StubLLM("anthropic", prompt_tokens=300, completion_tokens=40))
 
     ask(llm)
     aggregates, calls = state.drain()
 
     groq = aggregates[(TODAY, "groq", "llm", "conversation")]
-    openai = aggregates[(TODAY, "openai", "llm", "conversation")]
+    anthropic = aggregates[(TODAY, "anthropic", "llm", "conversation")]
     assert (groq["requests"], groq["rate_limited"], groq["successes"]) == (1, 1, 0)
-    assert (openai["requests"], openai["successes"], openai["as_fallback"]) == (1, 1, 1)
-    assert (openai["prompt_tokens"], openai["completion_tokens"]) == (300, 40)
-    assert [c["provider"] for c in calls] == ["groq", "openai"] and calls[1]["fallback_from"] == "groq"
+    assert (anthropic["requests"], anthropic["successes"], anthropic["as_fallback"]) == (1, 1, 1)
+    assert (anthropic["prompt_tokens"], anthropic["completion_tokens"]) == (300, 40)
+    assert [c["provider"] for c in calls] == ["groq", "anthropic"] and calls[1]["fallback_from"] == "groq"
 
 
 def test_the_log_says_which_provider_answered_and_never_what_was_asked(caplog: pytest.LogCaptureFixture) -> None:
@@ -183,8 +183,8 @@ def test_the_call_log_carries_the_session_and_turn() -> None:
 def test_the_breaker_opens_after_three_failures_and_closes_when_the_probe_works() -> None:
     clock = Clock()
     state = make_state(clock)
-    groq, openai = StubLLM("groq", error=LLMProviderError("503")), StubLLM("openai")
-    llm = llm_chain(state, groq, openai)
+    groq, anthropic = StubLLM("groq", error=LLMProviderError("503")), StubLLM("anthropic")
+    llm = llm_chain(state, groq, anthropic)
 
     for _ in range(3):  # three consecutive failures
         ask(llm)
@@ -212,7 +212,7 @@ def test_the_breaker_opens_after_three_failures_and_closes_when_the_probe_works(
 def test_two_failures_do_not_open_the_breaker() -> None:
     state = make_state()
     groq = StubLLM("groq", error=LLMProviderError("503"))
-    llm = llm_chain(state, groq, StubLLM("openai"))
+    llm = llm_chain(state, groq, StubLLM("anthropic"))
 
     ask(llm)
     ask(llm)
@@ -237,7 +237,7 @@ def test_only_one_probe_goes_through_while_half_open() -> None:
 def test_a_429_that_asks_for_a_long_wait_opens_the_breaker_at_once_for_that_long() -> None:
     state = make_state()
     groq = StubLLM("groq", error=LLMRateLimitError("daily quota", retry_after=900))
-    llm = llm_chain(state, groq, StubLLM("openai"))
+    llm = llm_chain(state, groq, StubLLM("anthropic"))
 
     ask(llm)
 
@@ -249,7 +249,7 @@ def test_a_429_that_asks_for_a_long_wait_opens_the_breaker_at_once_for_that_long
 
 def test_a_short_retry_after_is_an_ordinary_failure() -> None:
     state = make_state()
-    llm = llm_chain(state, StubLLM("groq", error=LLMRateLimitError("slow down", retry_after=5)), StubLLM("openai"))
+    llm = llm_chain(state, StubLLM("groq", error=LLMRateLimitError("slow down", retry_after=5)), StubLLM("anthropic"))
 
     ask(llm)
 
@@ -258,11 +258,11 @@ def test_a_short_retry_after_is_an_ordinary_failure() -> None:
 
 def test_an_account_out_of_credit_opens_the_breaker_for_the_longest_wait() -> None:
     state = make_state()
-    llm = llm_chain(state, StubLLM("openai", error=LLMRateLimitError("no credit", quota=True)), StubLLM("groq"))
+    llm = llm_chain(state, StubLLM("anthropic", error=LLMRateLimitError("no credit", quota=True)), StubLLM("groq"))
 
     ask(llm)
 
-    snapshot = state.breaker("openai", "llm").snapshot()
+    snapshot = state.breaker("anthropic", "llm").snapshot()
     assert snapshot["state"] == "open" and snapshot["retry_in_seconds"] == pytest.approx(3600)
 
 
@@ -270,7 +270,7 @@ def test_a_bad_key_opens_the_breaker_for_an_hour(caplog: pytest.LogCaptureFixtur
     clock = Clock()
     state = make_state(clock)
     groq = StubLLM("groq", error=LLMAuthError("bad key"))
-    llm = llm_chain(state, groq, StubLLM("openai"))
+    llm = llm_chain(state, groq, StubLLM("anthropic"))
 
     with caplog.at_level(logging.ERROR, logger="app.providers"):
         ask(llm)
@@ -298,45 +298,45 @@ def test_an_invalid_model_answer_is_not_the_providers_fault() -> None:
 
 def _paid_state(**overrides) -> ProviderState:  # type: ignore[no-untyped-def]
     # 1000 USD per million input tokens: 500 tokens cost 0.50 USD.
-    base = {"paid_budget_usd": 1.0, "price_openai_llm_input_per_m": 1000.0, "price_openai_llm_output_per_m": 0.0}
+    base = {"paid_budget_usd": 1.0, "price_anthropic_input_per_m": 1000.0, "price_anthropic_output_per_m": 0.0}
     return make_state(**{**base, **overrides})
 
 
 def test_at_the_cap_the_paid_provider_is_no_longer_used_and_the_free_one_takes_over(caplog: pytest.LogCaptureFixture) -> None:
     state = _paid_state()
-    openai, groq = StubLLM("openai", prompt_tokens=500, completion_tokens=0), StubLLM("groq")
-    llm = llm_chain(state, openai, groq, use="analysis")
+    anthropic, groq = StubLLM("anthropic", prompt_tokens=500, completion_tokens=0), StubLLM("groq")
+    llm = llm_chain(state, anthropic, groq, use="analysis")
 
     with caplog.at_level(logging.INFO, logger="app.providers"):
         ask(llm)  # 0.50
         assert state.budget.status() == "ok"
-        openai.prompt_tokens = 400
+        anthropic.prompt_tokens = 400
         ask(llm)  # 0.90: past 80 %
         assert state.budget.status() == "warning" and "budget_warning" in caplog.text
-        openai.prompt_tokens = 500
+        anthropic.prompt_tokens = 500
         ask(llm)  # 1.40: the cap is crossed by this last call
         assert state.budget.status() == "exhausted" and "budget_exhausted" in caplog.text
 
-    assert (openai.calls, groq.calls) == (3, 0)
+    assert (anthropic.calls, groq.calls) == (3, 0)
     assert ask(llm) == "from groq"  # the paid one is skipped from now on
-    assert (openai.calls, groq.calls) == (3, 1)
+    assert (anthropic.calls, groq.calls) == (3, 1)
 
 
 def test_a_call_that_would_cross_the_cap_is_not_made() -> None:
     state = _paid_state()
     state.budget.load_baseline(0.95)
-    openai, groq = StubLLM("openai", prompt_tokens=10), StubLLM("groq")
-    llm = llm_chain(state, openai, groq)
+    anthropic, groq = StubLLM("anthropic", prompt_tokens=10), StubLLM("groq")
+    llm = llm_chain(state, anthropic, groq)
 
     assert ask(llm, "x" * 400_000) == "from groq"  # ~100k tokens would cost 100 USD: refused before calling
 
-    assert openai.calls == 0
+    assert anthropic.calls == 0
 
 
 def test_a_zero_cap_disables_the_paid_providers() -> None:
-    openai, groq = StubLLM("openai"), StubLLM("groq")
+    anthropic, groq = StubLLM("anthropic"), StubLLM("groq")
 
-    assert ask(llm_chain(make_state(paid_budget_usd=0), openai, groq)) == "from groq" and openai.calls == 0
+    assert ask(llm_chain(make_state(paid_budget_usd=0), anthropic, groq)) == "from groq" and anthropic.calls == 0
 
 
 def test_free_providers_never_touch_the_budget() -> None:
@@ -350,25 +350,24 @@ def test_free_providers_never_touch_the_budget() -> None:
 def test_the_budget_starts_again_when_the_period_changes() -> None:
     today = [TODAY]
     state = _paid_state(paid_budget_period="month")
-    state = make_state(day=today, paid_budget_usd=1.0, price_openai_llm_input_per_m=1000.0, price_openai_llm_output_per_m=0.0)
-    llm = llm_chain(state, StubLLM("openai", prompt_tokens=1000, completion_tokens=0), StubLLM("groq"))
+    state = make_state(day=today, paid_budget_usd=1.0, price_anthropic_input_per_m=1000.0, price_anthropic_output_per_m=0.0)
+    llm = llm_chain(state, StubLLM("anthropic", prompt_tokens=1000, completion_tokens=0), StubLLM("groq"))
     ask(llm)  # 1.00: the whole month
     assert state.budget.status() == "exhausted"
 
     today[0] = date(2026, 12, 1)  # next month
 
-    assert state.budget.status() == "ok" and ask(llm) == "from openai"
+    assert state.budget.status() == "ok" and ask(llm) == "from anthropic"
 
 
 def test_the_estimate_of_each_kind_of_call() -> None:
-    pricing = Pricing(cfg(price_openai_llm_input_per_m=0.15, price_openai_llm_output_per_m=0.6, price_openai_stt_per_minute=0.006,
-                          price_openai_tts_per_minute=0.015, tts_cost_safety_factor=1.3))
+    million = Usage(prompt_tokens=1_000_000, completion_tokens=1_000_000)
 
-    assert pricing.cost("openai", "llm", Usage(prompt_tokens=1_000_000, completion_tokens=1_000_000)) == pytest.approx(0.75)
-    assert pricing.cost("openai", "stt", Usage(audio_seconds_in=120)) == pytest.approx(0.012)
-    assert pricing.cost("openai", "tts", Usage(audio_seconds_out=60)) == pytest.approx(0.015 * 1.3)
-    assert pricing.cost("groq", "llm", Usage(prompt_tokens=10**9)) == 0.0  # free providers cost nothing here
-    assert pricing.cost("openai", "tts", Usage(audio_seconds_out=60, from_cache=True)) == 0.0
+    assert Pricing(cfg()).cost("anthropic", "llm", million) == pytest.approx(0.6)  # list price of the default model
+    assert Pricing(cfg(anthropic_model="claude-opus-5-6")).cost("anthropic", "llm", million) == pytest.approx(24.0)
+    assert Pricing(cfg(anthropic_model="not-in-the-table")).cost("anthropic", "llm", million) >= 24.0  # never "free"
+    assert Pricing(cfg(price_anthropic_input_per_m=1.0, price_anthropic_output_per_m=2.0)).cost("anthropic", "llm", million) == pytest.approx(3.0)
+    assert Pricing(cfg()).cost("groq", "llm", Usage(prompt_tokens=10**9)) == 0.0  # free providers cost nothing here
 
 
 # --- daily caps and the cache ------------------------------------------------------------------------
@@ -376,24 +375,24 @@ def test_the_estimate_of_each_kind_of_call() -> None:
 
 def test_the_free_quota_is_used_first_and_the_cap_sends_the_rest_to_the_paid_voice(tmp_path: Path) -> None:
     state = make_state(provider_daily_caps="groq:tts=2")
-    groq, openai = StubVoice("groq"), StubVoice("openai")
-    tts = tts_chain(state, groq, openai)
+    groq, anthropic = StubVoice("groq"), StubVoice("backup")
+    tts = tts_chain(state, groq, anthropic)
 
     results = [tts.synthesize(f"line {i}", str(tmp_path / f"{i}.wav")).provider for i in range(4)]
 
-    assert results == ["groq", "groq", "openai", "openai"]  # not a single 429: the switch is proactive
+    assert results == ["groq", "groq", "backup", "backup"]  # not a single 429: the switch is proactive
     assert groq.requests == 2
 
 
 def test_cached_audio_is_served_even_with_the_cap_reached_and_costs_nothing(tmp_path: Path) -> None:
     state = make_state(provider_daily_caps="groq:tts=1")
-    groq, openai = StubVoice("groq", cached={"hello"}), StubVoice("openai")
-    tts = tts_chain(state, groq, openai)
+    groq, anthropic = StubVoice("groq", cached={"hello"}), StubVoice("backup")
+    tts = tts_chain(state, groq, anthropic)
     tts.synthesize("first", str(tmp_path / "a.wav"))  # uses Groq's only request of the day
 
     result = tts.synthesize("hello", str(tmp_path / "b.wav"))  # cached on Groq
 
-    assert result.provider == "groq" and result.from_cache is True and openai.requests == 0
+    assert result.provider == "groq" and result.from_cache is True and anthropic.requests == 0
     aggregates, _ = state.drain()
     assert aggregates[(TODAY, "groq", "tts", "conversation")]["requests"] == 1  # the cache hit did not count
 
@@ -411,7 +410,7 @@ def test_daily_counters_restart_with_the_day() -> None:
 
 def test_a_429_does_not_use_up_the_days_quota() -> None:
     state = make_state(provider_daily_caps="groq:llm=2")
-    llm = llm_chain(state, StubLLM("groq", error=LLMRateLimitError("429")), StubLLM("openai"))
+    llm = llm_chain(state, StubLLM("groq", error=LLMRateLimitError("429")), StubLLM("anthropic"))
 
     for _ in range(2):
         ask(llm)
@@ -433,7 +432,7 @@ def test_every_llm_provider_out_raises_a_handled_error_with_a_wait_hint() -> Non
     state = make_state()
     llm = llm_chain(
         state,
-        StubLLM("openai", error=LLMRateLimitError("quota", retry_after=900)),
+        StubLLM("anthropic", error=LLMRateLimitError("quota", retry_after=900)),
         StubLLM("groq", error=LLMProviderError("503")),
         use="analysis",
     )
@@ -444,7 +443,7 @@ def test_every_llm_provider_out_raises_a_handled_error_with_a_wait_hint() -> Non
     assert isinstance(info.value, LLMRateLimitError) and info.value.retry_later is True  # the HTTP handler still works
     assert info.value.retry_after == pytest.approx(900)
     with pytest.raises(LLMExhausted):
-        ask(llm)  # now the breaker of openai is open and the router knows without calling
+        ask(llm)  # now the breaker of anthropic is open and the router knows without calling
 
 
 def test_every_speech_to_text_provider_out_raises_stt_exhausted() -> None:
@@ -471,7 +470,7 @@ def test_silence_is_an_answer_not_a_provider_failure() -> None:
             raise NoSpeechError("silence")
 
     state = make_state()
-    stt = RoutedSTT(ProviderRouter("stt", "conversation", [Route("groq", SilentSTT()), Route("openai", SilentSTT())], state, classify_stt, stt_exhausted))
+    stt = RoutedSTT(ProviderRouter("stt", "conversation", [Route("groq", SilentSTT()), Route("backup", SilentSTT())], state, classify_stt, stt_exhausted))
 
     with pytest.raises(NoSpeechError):
         stt.transcribe("a.wav")
@@ -480,7 +479,7 @@ def test_silence_is_an_answer_not_a_provider_failure() -> None:
 
 
 def test_every_voice_provider_out_raises_tts_exhausted(tmp_path: Path) -> None:
-    tts = tts_chain(make_state(), StubVoice("groq", error=TTSError("quota", status_code=429)), StubVoice("openai", error=TTSError("down", status_code=500)))
+    tts = tts_chain(make_state(), StubVoice("groq", error=TTSError("quota", status_code=429)), StubVoice("backup", error=TTSError("down", status_code=500)))
 
     with pytest.raises(TTSExhausted) as info:
         tts.synthesize("hi", str(tmp_path / "a.wav"))
@@ -498,17 +497,17 @@ def test_the_synthesis_step_degrades_to_no_audio_instead_of_failing(tmp_path: Pa
 
 
 def test_our_own_bad_input_is_not_hidden_behind_a_fallback(tmp_path: Path) -> None:
-    openai = StubVoice("openai")
-    tts = tts_chain(make_state(), StubVoice("groq", error=TTSError("empty", kind="invalid_input")), openai)
+    anthropic = StubVoice("backup")
+    tts = tts_chain(make_state(), StubVoice("groq", error=TTSError("empty", kind="invalid_input")), anthropic)
 
     with pytest.raises(TTSError):
         tts.synthesize("", str(tmp_path / "a.wav"))
 
-    assert openai.requests == 0
+    assert anthropic.requests == 0
 
 
 def test_a_bad_key_on_every_provider_is_reported_as_it_is() -> None:
-    llm = llm_chain(make_state(), StubLLM("groq", error=LLMAuthError("bad")), StubLLM("openai", error=LLMAuthError("bad")))
+    llm = llm_chain(make_state(), StubLLM("groq", error=LLMAuthError("bad")), StubLLM("anthropic", error=LLMAuthError("bad")))
 
     with pytest.raises(LLMAuthError):
         ask(llm)
@@ -523,37 +522,47 @@ def _names(router_owner) -> list[str]:  # type: ignore[no-untyped-def]
 
 def test_the_order_in_the_environment_is_respected() -> None:
     conversation = chains.build_llm("conversation", cfg(llm_conversation_order="gemini,groq"))
-    analysis = chains.build_llm("analysis", cfg(llm_analysis_order="groq,openai"))
+    analysis = chains.build_llm("analysis", cfg(llm_analysis_order="groq,anthropic"))
 
-    assert _names(conversation) == ["gemini", "groq"] and _names(analysis) == ["groq", "openai"]
+    assert _names(conversation) == ["gemini", "groq"] and _names(analysis) == ["groq", "anthropic"]
 
 
 def test_the_defaults_are_the_approved_design() -> None:
     settings = cfg()
 
-    assert _names(chains.build_llm("conversation", settings)) == ["groq", "openai", "gemini"]
-    assert _names(chains.build_llm("analysis", settings)) == ["openai", "groq", "gemini"]
-    assert _names(chains.build_stt(settings)) == ["groq", "openai"]
-    assert _names(chains.build_tts(settings)) == ["groq", "openai"]
+    assert _names(chains.build_llm("conversation", settings)) == ["anthropic", "groq", "gemini"]
+    assert settings.anthropic_model == settings.moderation_model == "claude-haiku-5-5"
+    assert _names(chains.build_llm("analysis", settings)) == ["anthropic", "groq", "gemini"]
+    assert _names(chains.build_stt(settings)) == ["groq"]
+    assert _names(chains.build_tts(settings)) == ["groq"]
 
 
-def test_conversation_and_analysis_are_separate_chains_with_different_leaders() -> None:
+def test_variables_that_still_name_openai_do_not_stop_the_app() -> None:
+    """The hosting may keep the old orders for a while: Claude takes the place in text, speech keeps Groq."""
+    old = cfg(llm_conversation_order="groq,openai,gemini", llm_analysis_order="openai,anthropic", stt_order="groq,openai", tts_order="openai,groq")
+
+    assert (old.llm_conversation_order, old.llm_analysis_order) == ("groq,anthropic,gemini", "anthropic")
+    assert (old.stt_order, old.tts_order) == ("groq", "groq")
+
+
+def test_conversation_and_analysis_are_separate_chains_with_their_own_effort() -> None:
     settings = cfg()
+    conversation, analysis = (chains.build_llm(use, settings)._router.routes[0].provider for use in ("conversation", "analysis"))
 
-    assert chains.build_llm("conversation", settings)._router.routes[0].name != chains.build_llm("analysis", settings)._router.routes[0].name
+    assert (conversation._effort, analysis._effort) == ("low", "medium")  # the learner waits only in the conversation
 
 
 def test_the_paid_provider_can_disappear_and_the_chain_still_works(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.WARNING, logger="app.providers"):
-        analysis = chains.build_llm("analysis", cfg(openai_api_key=None))
-        voice = chains.build_tts(cfg(openai_api_key=None))
+        analysis = chains.build_llm("analysis", cfg(anthropic_api_key=None))
+        voice = chains.build_tts(cfg(anthropic_api_key=None))
 
     assert _names(analysis) == ["groq", "gemini"] and _names(voice) == ["groq"]
-    assert "provider_disabled provider=openai" in caplog.text
+    assert "provider_disabled provider=anthropic" in caplog.text
 
 
 def test_a_chain_with_no_usable_provider_is_an_error() -> None:
-    nothing = cfg(groq_api_key=None, gemini_api_key=None, openai_api_key=None)
+    nothing = cfg(groq_api_key=None, gemini_api_key=None, anthropic_api_key=None)
 
     with pytest.raises(LLMAuthError):
         chains.build_llm("conversation", nothing)
@@ -571,10 +580,10 @@ def test_a_bad_order_is_rejected_when_the_settings_load() -> None:
         cfg(tts_order="gemini")  # gemini has no voice
 
 
-def test_openai_is_a_real_llm_provider_in_the_chain() -> None:
+def test_claude_is_a_real_llm_provider_in_the_chain() -> None:
     analysis = chains.build_llm("analysis", cfg())
 
-    assert isinstance(analysis._router.routes[0].provider, OpenAIProvider)
+    assert isinstance(analysis._router.routes[0].provider, AnthropicProvider)
 
 
 class _PickySTT:
