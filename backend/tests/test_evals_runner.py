@@ -80,10 +80,10 @@ def test_a_run_above_the_cost_limit_is_refused() -> None:
 
 
 def test_the_run_has_its_own_spending_cap_and_router_state() -> None:
-    tracker = Tracker(settings, budget_usd=1.25, llm_order="groq,openai")
+    tracker = Tracker(settings, budget_usd=1.25, llm_order="groq,anthropic")
 
     assert tracker.cfg.paid_budget_usd == 1.25 and tracker.cfg.paid_budget_period == "total"
-    assert tracker.cfg.llm_analysis_order == "groq,openai" and settings.llm_analysis_order != "" and tracker.cfg is not settings
+    assert tracker.cfg.llm_analysis_order == "groq,anthropic" and settings.llm_analysis_order != "" and tracker.cfg is not settings
 
 
 def test_the_grammar_estimate_grows_with_the_repetitions() -> None:
@@ -204,11 +204,11 @@ def test_the_report_includes_failures_and_cost_of_the_latest_run(tmp_path: Path)
     old = common.base_result("grammar", "20260101T000000Z-aaaaaa", "2026-01-01", Plan("grammar", 2, 0.01), rows,
                              prompt_version=1, repeats=1, unique_cases=2, per_repeat=per_repeat, metrics=grammar.spread(per_repeat),
                              actual_cost_usd=0.5, served_by={})  # fmt: skip
-    new = {**old, "run_id": "20261125T000000Z-bbbbbb", "prompt_version": 2, "actual_cost_usd": 0.0123, "served_by": {"openai:gpt-4o-mini": 1}}
+    new = {**old, "run_id": "20261125T000000Z-bbbbbb", "prompt_version": 2, "actual_cost_usd": 0.0123, "served_by": {"anthropic:claude-opus-5-6": 1}}
     common.write_result(old, tmp_path)
     common.write_result(new, tmp_path)
 
     text, data = report.build(tmp_path, reviews=[])
 
     assert data["sets"]["grammar"]["run_id"] == "20261125T000000Z-bbbbbb" and "rows" not in data["sets"]["grammar"]
-    assert "fallidos: 1 (motivos: exhausted: 1)" in text and "$0.0123" in text and "openai:gpt-4o-mini (1)" in text
+    assert "fallidos: 1 (motivos: exhausted: 1)" in text and "$0.0123" in text and "anthropic:claude-opus-5-6 (1)" in text

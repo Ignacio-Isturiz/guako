@@ -1,4 +1,4 @@
-"""Provider router wiring: OpenAI providers (fake clients), usage persistence, the admin endpoint, a voice that
+"""Provider router wiring: Claude and the moderator (fake clients), usage persistence, the admin endpoint, a voice that
 degrades to the browser's, and analyses that stay pending and are retried. No API is called.
 """
 
@@ -8,8 +8,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
-import httpx
-import openai
+import anthropic
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, SecretStr
@@ -22,25 +22,24 @@ from app.conversation.deps import get_stt_provider, get_tts_provider
 from app.llm.base import BaseLLMProvider, RawCompletion
 from app.llm.errors import LLMAuthError, LLMOutputError, LLMProviderError, LLMRateLimitError, LLMTimeoutError
 from app.llm.factory import get_llm_provider
-from app.llm.openai_llm import OpenAIProvider
+from app.llm.anthropic_llm import AnthropicProvider
 from app.llm.schemas import TutorReply
 from app.main import app
 from app.providers.errors import LLMExhausted, TTSExhausted
 from app.providers.state import CallRecord, get_state
 from app.providers.usage import flush_usage, load_baseline, prune_calls
-from app.stt.errors import STTError
-from app.stt.openai_stt import OpenAIWhisperSTTProvider
+from app.safety.moderation import ClaudeModerator, ModerationUnavailable
 from tests.analysis_helpers import ScriptedGrammarLLM, run_analyses
 from tests.fakes import FakeSTT, FakeTTS
 from tests.test_intent import _conversation, _row
 from tests.test_provider_router import StubLLM, ask, llm_chain, make_state
 from tests.test_sessions_api import AUDIO, _login, _new_session, _query
 
-REQUEST = httpx.Request("POST", "https://api.openai.com/v1/test")
+REQUEST = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
 
 
-def _openai_error(cls: type, status: int, *, headers: dict | None = None, body: dict | None = None) -> Exception:
-    return cls("boom", response=httpx.Response(status, headers=headers or {}, request=REQUEST), body=body)
+def _api_error(cls: type, status: int, *, headers: dict | None = None, message: str = "boom") -> Exception:
+    return cls(message, response=httpx2.Response(status, headers=headers or {}, request=REQUEST), body=None)
 
 
 # --- usage per call: tokens come back with the answer ---------------------------------------------------
@@ -74,132 +73,123 @@ def test_an_invalid_answer_still_reports_the_tokens_it_spent() -> None:
     assert (info.value.prompt_tokens, info.value.completion_tokens) == (300, 30)
 
 
-# --- OpenAI LLM provider ----------------------------------------------------------------------------------
+# --- Claude -----------------------------------------------------------------------------------------------
 
 
-def _openai_llm(create) -> OpenAIProvider:  # type: ignore[no-untyped-def]
-    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
-    return OpenAIProvider(SecretStr("k"), "gpt-4o-mini", temperature=0.2, timeout_seconds=5, max_retries=0, client=client)  # type: ignore[arg-type]
+def _client(create) -> SimpleNamespace:  # type: ignore[no-untyped-def]
+    return SimpleNamespace(messages=SimpleNamespace(create=create))
 
 
-def _completion(text: str = '{"reply": "hello"}') -> SimpleNamespace:
-    return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=text))], usage=SimpleNamespace(prompt_tokens=12, completion_tokens=3))
+def _claude(create) -> AnthropicProvider:  # type: ignore[no-untyped-def]
+    return AnthropicProvider(SecretStr("k"), "claude-opus-5-6", effort="low", timeout_seconds=5, max_retries=0, client=_client(create))  # type: ignore[arg-type]
 
 
-def test_openai_llm_returns_the_answer_and_its_tokens() -> None:
+def _message(text: str = '{"reply": "hello"}', stop_reason: str = "end_turn") -> SimpleNamespace:
+    blocks = [SimpleNamespace(type="thinking", thinking=""), SimpleNamespace(type="text", text=text)]
+    return SimpleNamespace(content=blocks, stop_reason=stop_reason, usage=SimpleNamespace(input_tokens=12, output_tokens=3))
+
+
+def test_claude_returns_the_answer_and_its_tokens() -> None:
     seen: list[dict] = []
 
     def create(**kwargs):  # type: ignore[no-untyped-def]
         seen.append(kwargs)
-        return _completion()
+        return _message()
 
-    reply, usage = _openai_llm(create).generate_with_usage("hi", TutorReply, system="be kind")
+    reply, usage = _claude(create).generate_with_usage("hi", TutorReply, system="be kind")
 
     assert reply.reply == "hello" and (usage.prompt_tokens, usage.completion_tokens) == (12, 3)
-    assert seen[0]["model"] == "gpt-4o-mini" and seen[0]["temperature"] == 0.2
-    assert "be kind" in seen[0]["messages"][0]["content"]
+    assert seen[0]["model"] == "claude-opus-5-6" and seen[0]["system"] == "be kind"
+    assert "temperature" not in seen[0]  # current Claude models reject it
+    assert seen[0]["output_config"]["effort"] == "low" and seen[0]["output_config"]["format"]["type"] == "json_schema"
 
 
-def test_openai_reasoning_models_get_no_temperature() -> None:
-    seen: list[dict] = []
-    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=lambda **kw: seen.append(kw) or _completion())))
-    provider = OpenAIProvider(SecretStr("k"), "gpt-5-mini", temperature=0.2, timeout_seconds=5, client=client)  # type: ignore[arg-type]
-
-    provider.generate("hi", TutorReply)
-
-    assert "temperature" not in seen[0]
+def test_a_cut_off_answer_is_not_used_and_a_refusal_goes_to_the_next_provider() -> None:
+    with pytest.raises(LLMOutputError):
+        _claude(lambda **kw: _message(stop_reason="max_tokens")).generate("hi", TutorReply)
+    with pytest.raises(LLMProviderError):
+        _claude(lambda **kw: _message(stop_reason="refusal")).generate("hi", TutorReply)
 
 
 @pytest.mark.parametrize(
     ("error", "expected"),
     [
-        (_openai_error(openai.AuthenticationError, 401), LLMAuthError),
-        (_openai_error(openai.PermissionDeniedError, 403), LLMAuthError),
-        (_openai_error(openai.RateLimitError, 429), LLMRateLimitError),
-        (openai.APITimeoutError(request=REQUEST), LLMTimeoutError),
-        (_openai_error(openai.InternalServerError, 503), LLMProviderError),
+        (_api_error(anthropic.AuthenticationError, 401), LLMAuthError),
+        (_api_error(anthropic.PermissionDeniedError, 403), LLMAuthError),
+        (_api_error(anthropic.RateLimitError, 429), LLMRateLimitError),
+        (anthropic.APITimeoutError(request=REQUEST), LLMTimeoutError),
+        (_api_error(anthropic.InternalServerError, 503), LLMProviderError),
     ],
 )
-def test_openai_errors_become_our_typed_errors(error: Exception, expected: type) -> None:
+def test_claude_errors_become_our_typed_errors(error: Exception, expected: type) -> None:
     def create(**kwargs):  # type: ignore[no-untyped-def]
         raise error
 
     with pytest.raises(expected):
-        _openai_llm(create).generate("hi", TutorReply)
+        _claude(create).generate("hi", TutorReply)
 
 
-def test_openai_rate_limit_carries_the_wait_and_tells_out_of_credit_apart() -> None:
+def test_claude_rate_limit_carries_the_wait_and_tells_out_of_credit_apart() -> None:
     def busy(**kwargs):  # type: ignore[no-untyped-def]
-        raise _openai_error(openai.RateLimitError, 429, headers={"retry-after": "7"})
+        raise _api_error(anthropic.RateLimitError, 429, headers={"retry-after": "7"})
 
     def broke(**kwargs):  # type: ignore[no-untyped-def]
-        raise _openai_error(openai.RateLimitError, 429, body={"code": "insufficient_quota"})
+        raise _api_error(anthropic.BadRequestError, 400, message="Your credit balance is too low to access the API")
 
     with pytest.raises(LLMRateLimitError) as slow:
-        _openai_llm(busy).generate("hi", TutorReply)
+        _claude(busy).generate("hi", TutorReply)
     with pytest.raises(LLMRateLimitError) as no_credit:
-        _openai_llm(broke).generate("hi", TutorReply)
+        _claude(broke).generate("hi", TutorReply)
 
     assert (slow.value.retry_after, slow.value.quota) == (7.0, False)
     assert no_credit.value.quota is True
 
 
-def test_the_router_treats_an_openai_429_like_any_other_and_moves_on() -> None:
+def test_the_router_treats_a_claude_429_like_any_other_and_moves_on() -> None:
     def busy(**kwargs):  # type: ignore[no-untyped-def]
-        raise _openai_error(openai.RateLimitError, 429)
+        raise _api_error(anthropic.RateLimitError, 429)
 
-    state = make_state()
-    llm = llm_chain(state, _openai_llm(busy), StubLLM("groq"))  # type: ignore[arg-type]
-    llm._router.routes[0].name = "openai"
-
-    assert ask(llm) == "from groq"
+    assert ask(llm_chain(make_state(), _claude(busy), StubLLM("groq"))) == "from groq"  # type: ignore[arg-type]
 
 
-# --- OpenAI speech to text --------------------------------------------------------------------------------
+# --- moderation with Claude ---------------------------------------------------------------------------------
 
 
-def _openai_stt(create) -> OpenAIWhisperSTTProvider:  # type: ignore[no-untyped-def]
-    client = SimpleNamespace(audio=SimpleNamespace(transcriptions=SimpleNamespace(create=create)))
-    return OpenAIWhisperSTTProvider(SecretStr("k"), client=client)  # type: ignore[arg-type]
+def _moderator(create) -> ClaudeModerator:  # type: ignore[no-untyped-def]
+    return ClaudeModerator("k", "claude-haiku-5-5", 3, client=_client(create))  # type: ignore[arg-type]
 
 
-def _audio(tmp_path: Path) -> str:
-    path = tmp_path / "a.wav"
-    path.write_bytes(b"RIFFfake")
-    return str(path)
-
-
-def test_openai_whisper_gives_word_timings_and_receives_the_context(tmp_path: Path) -> None:
+def test_the_moderator_answers_one_verdict_per_text_in_one_request() -> None:
     seen: list[dict] = []
 
     def create(**kwargs):  # type: ignore[no-untyped-def]
         seen.append(kwargs)
-        payload = {"text": " Hello there", "language": "english", "duration": 1.5, "words": [{"word": "Hello", "start": 0.0, "end": 0.5}, {"word": "there", "start": 0.6, "end": 1.0}]}
-        return SimpleNamespace(model_dump=lambda: payload)
+        return _message('{"results": [{"index": 1, "categories": []}, {"index": 0, "categories": ["self-harm/intent"]}]}')
 
-    result = _openai_stt(create).transcribe(_audio(tmp_path), "How are you?")
+    sad, empty, fine = _moderator(create).check(["I want to hurt myself", " ", "Nice weather"])
 
-    assert result.text == "Hello there" and [w.word for w in result.words] == ["Hello", "there"] and result.duration == 1.5
-    assert seen[0]["model"] == "whisper-1" and seen[0]["timestamp_granularities"] == ["word", "segment"] and seen[0]["prompt"] == "How are you?"
+    assert sad.flagged and sad.self_harm and not empty.flagged and not fine.flagged
+    assert len(seen) == 1
+    aggregates, calls = get_state().drain()
+    assert calls[0]["use"] == "moderation" and calls[0]["cost_usd"] > 0  # it is paid: it counts
 
 
-def test_openai_whisper_errors_say_why(tmp_path: Path) -> None:
-    def limited(**kwargs):  # type: ignore[no-untyped-def]
-        raise _openai_error(openai.RateLimitError, 429, headers={"retry-after": "3"})
+def test_moderation_that_was_not_answered_is_never_taken_as_fine() -> None:
+    def down(**kwargs):  # type: ignore[no-untyped-def]
+        raise anthropic.APITimeoutError(request=REQUEST)
 
-    def bad_key(**kwargs):  # type: ignore[no-untyped-def]
-        raise _openai_error(openai.AuthenticationError, 401)
+    for create in (
+        down,
+        lambda **kw: _message("not json"),
+        lambda **kw: _message('{"results": []}'),  # a text without its verdict
+        lambda **kw: _message(stop_reason="max_tokens"),
+    ):
+        with pytest.raises(ModerationUnavailable):
+            _moderator(create).check(["hi"])
 
-    with pytest.raises(STTError) as rate:
-        _openai_stt(limited).transcribe(_audio(tmp_path))
-    with pytest.raises(STTError) as auth:
-        _openai_stt(bad_key).transcribe(_audio(tmp_path))
-    with pytest.raises(STTError) as fmt:
-        _openai_stt(limited).transcribe(str(tmp_path / "a.txt"))
 
-    assert (rate.value.status_code, rate.value.retry_after) == (429, 3.0)
-    assert (auth.value.status_code, auth.value.kind) == (401, "auth")
-    assert fmt.value.kind == "invalid_input"
+def test_a_text_claude_refuses_to_read_is_flagged() -> None:
+    assert _moderator(lambda **kw: _message(stop_reason="refusal")).check(["something awful"])[0].flagged is True
 
 
 # --- usage is written to the database and read back ---------------------------------------------------------
@@ -214,9 +204,9 @@ def _usage_rows(db_path: Path) -> list[tuple]:
 
 
 def test_the_flush_writes_the_daily_totals_and_the_call_log_and_adds_up(client: TestClient, db_path: Path) -> None:
-    state = make_state(price_openai_llm_input_per_m=1000.0, price_openai_llm_output_per_m=0.0)
+    state = make_state(price_anthropic_input_per_m=1000.0, price_anthropic_output_per_m=0.0)
     maker = _maker(db_path)
-    llm = llm_chain(state, StubLLM("groq", error=LLMRateLimitError("429")), StubLLM("openai", prompt_tokens=500, completion_tokens=0))
+    llm = llm_chain(state, StubLLM("groq", error=LLMRateLimitError("429")), StubLLM("anthropic", prompt_tokens=500, completion_tokens=0))
     set_call = __import__("app.providers.context", fromlist=["set_call_context"]).set_call_context
     set_call(session_id=5, turn_id=8)
     ask(llm)
@@ -225,9 +215,9 @@ def test_the_flush_writes_the_daily_totals_and_the_call_log_and_adds_up(client: 
     ask(llm)
     assert asyncio.run(flush_usage(maker, state)) == 2
 
-    assert _usage_rows(db_path) == [("groq", "llm", "conversation", 2, 2, 0, 0.0), ("openai", "llm", "conversation", 2, 0, 1000, 1.0)]
+    assert _usage_rows(db_path) == [("anthropic", "llm", "conversation", 2, 0, 1000, 1.0), ("groq", "llm", "conversation", 2, 2, 0, 0.0)]
     calls = _query(db_path, "select provider, outcome, fallback_from, session_id, turn_id from provider_calls order by id")
-    assert calls[:2] == [("groq", "rate_limited", None, 5, 8), ("openai", "ok", "groq", 5, 8)]
+    assert calls[:2] == [("groq", "rate_limited", None, 5, 8), ("anthropic", "ok", "groq", 5, 8)]
 
 
 def test_a_failed_flush_keeps_the_numbers_for_the_next_one(client: TestClient, db_path: Path) -> None:
@@ -247,9 +237,9 @@ def test_after_a_restart_the_counters_and_the_spending_come_back_from_the_databa
     with sqlite3.connect(db_path) as conn:
         for day, provider, capability, requests, cost in (
             ("2026-11-24", "groq", "tts", 5, 0.0),
-            ("2026-11-24", "openai", "tts", 3, 0.8),
-            ("2026-11-02", "openai", "llm", 9, 0.2),  # earlier this month: counts for the monthly budget
-            ("2026-10-30", "openai", "llm", 9, 9.0),  # last month: does not
+            ("2026-11-24", "anthropic", "llm", 3, 0.8),
+            ("2026-11-02", "anthropic", "llm", 9, 0.2),  # earlier this month: counts for the monthly budget
+            ("2026-10-30", "anthropic", "llm", 9, 9.0),  # last month: does not
         ):
             conn.execute(
                 "insert into provider_usage (day, provider, capability, use, requests, cost_usd) values (?, ?, ?, 'conversation', ?, ?)",
@@ -290,13 +280,13 @@ def test_the_admin_endpoint_is_only_for_superusers(client: TestClient, db_path: 
         conn.execute('update "user" set is_superuser = 1 where username = ?', ("ana",))
     state = get_state()
     state.record(CallRecord("tts", "conversation", "groq", "orpheus", "ok", 120))
-    state.record(CallRecord("llm", "analysis", "openai", "gpt-4o-mini", "ok", 800, usage=__import__("app.providers.types", fromlist=["Usage"]).Usage(prompt_tokens=300, completion_tokens=50), cost_usd=0.0003))
+    state.record(CallRecord("llm", "analysis", "anthropic", "claude-opus-5-6", "ok", 800, usage=__import__("app.providers.types", fromlist=["Usage"]).Usage(prompt_tokens=300, completion_tokens=50), cost_usd=0.0003))
 
     res = client.get("/api/admin/usage")
 
     assert res.status_code == 200
     body = res.json()
-    assert {(p["provider"], p["capability"], p["use"]) for p in body["providers"]} == {("groq", "tts", "conversation"), ("openai", "llm", "analysis")}
+    assert {(p["provider"], p["capability"], p["use"]) for p in body["providers"]} == {("groq", "tts", "conversation"), ("anthropic", "llm", "analysis")}
     assert body["totals"]["requests"] == 2 and body["totals"]["cost_usd"] == pytest.approx(0.0003)
     assert body["budget"]["status"] == "ok" and body["budget"]["limit_usd"] == settings.paid_budget_usd
     assert {"breakers", "daily_caps"} <= set(body)

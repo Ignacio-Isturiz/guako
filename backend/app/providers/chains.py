@@ -10,10 +10,10 @@ from collections.abc import Callable
 from typing import Any
 
 from app.config import Settings, parse_order, settings
+from app.llm.anthropic_llm import AnthropicProvider
 from app.llm.errors import LLMAuthError
 from app.llm.gemini import GeminiProvider
 from app.llm.groq import GroqProvider
-from app.llm.openai_llm import OpenAIProvider
 from app.providers.router import ProviderRouter, Route
 from app.providers.routed import (
     RoutedLLM,
@@ -29,10 +29,8 @@ from app.providers.routed import (
 from app.providers.state import ProviderState, get_state
 from app.stt.errors import STTError
 from app.stt.groq import GroqWhisperSTTProvider
-from app.stt.openai_stt import OpenAIWhisperSTTProvider
 from app.tts import CachedTTSProvider, GroqOrpheusTTSProvider
 from app.tts.errors import TTSError
-from app.tts.openai_tts import OpenAITTSProvider
 
 logger = logging.getLogger("app.providers")
 
@@ -44,39 +42,34 @@ def _has_key(key: Any) -> bool:
 
 
 def _llm_provider(name: str, cfg: Settings, use: str = "conversation"):  # noqa: ANN202
-    keys = {"groq": cfg.groq_api_key, "gemini": cfg.gemini_api_key, "openai": cfg.openai_api_key}
+    keys = {"groq": cfg.groq_api_key, "gemini": cfg.gemini_api_key, "anthropic": cfg.anthropic_api_key}
     if not _has_key(keys[name]):
         raise LLMAuthError(f"{name} API key is not configured")
+    if name == "anthropic":
+        effort = cfg.anthropic_conversation_effort if use == "conversation" else cfg.anthropic_analysis_effort
+        return AnthropicProvider(
+            keys[name], cfg.anthropic_model, effort=effort, timeout_seconds=cfg.llm_timeout_seconds, max_retries=cfg.llm_max_retries
+        )
     common = {"temperature": cfg.llm_temperature, "timeout_seconds": cfg.llm_timeout_seconds, "max_retries": cfg.llm_max_retries}
     if name == "groq":
         effort = cfg.groq_conversation_reasoning_effort.strip() if use == "conversation" else ""
         return GroqProvider(keys[name], cfg.groq_model, **common, reasoning_effort=effort or None)
-    if name == "gemini":
-        return GeminiProvider(keys[name], cfg.gemini_model, **common)
-    return OpenAIProvider(keys[name], cfg.openai_llm_model, **common)
-
-
-def _speech_key(name: str, cfg: Settings) -> Any:
-    return cfg.groq_api_key if name == "groq" else cfg.openai_api_key
+    return GeminiProvider(keys[name], cfg.gemini_model, **common)
 
 
 def _stt_provider(name: str, cfg: Settings):  # noqa: ANN202
     # The key is checked here, against THIS settings object: a provider given no key would fall back to
     # the global settings (the real .env) and be built anyway.
-    if not _has_key(_speech_key(name, cfg)):
+    if not _has_key(cfg.groq_api_key):
         raise STTError(f"{name} API key is not configured", kind="auth")
-    if name == "groq":
-        return GroqWhisperSTTProvider(cfg.groq_api_key)
-    return OpenAIWhisperSTTProvider(cfg.openai_api_key)
+    return GroqWhisperSTTProvider(cfg.groq_api_key)
 
 
 def _tts_provider(name: str, cfg: Settings):  # noqa: ANN202
     # Each provider gets its own cache, so a cached phrase costs nothing on either and keeps its voice.
-    if not _has_key(_speech_key(name, cfg)):
+    if not _has_key(cfg.groq_api_key):
         raise TTSError(f"{name} API key is not configured", kind="auth")
-    if name == "groq":
-        return CachedTTSProvider(GroqOrpheusTTSProvider(cfg.groq_api_key))
-    return CachedTTSProvider(OpenAITTSProvider(cfg.openai_api_key))
+    return CachedTTSProvider(GroqOrpheusTTSProvider(cfg.groq_api_key))
 
 
 def _routes(order: str, make: Callable[[str], Any], capability: str, use: str, empty: Exception) -> list[Route]:

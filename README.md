@@ -39,8 +39,9 @@ Cada turno es una petición HTTP que ejecuta un grafo de LangGraph (`backend/app
 Sin `audio_consent`, el audio del usuario se borra tras transcribirlo y `turns.user_audio_path` queda vacío.
 
 **Proveedores con respaldo** (en `backend/.env`, ver `.env.example`):
-- LLM: `LLM_PROVIDER=groq` primero y `LLM_FALLBACK_PROVIDER=gemini` si falla. Cada uno necesita su clave.
-- Voz: Groq Orpheus (gratis, con cuota diaria) primero; si falla o se agota, OpenAI (de pago) si hay `OPENAI_API_KEY`. `TTS_FALLBACK_PROVIDER=none` lo desactiva. Cada proveedor tiene su propia caché.
+- LLM: `LLM_CONVERSATION_ORDER=anthropic,groq,gemini` y `LLM_ANALYSIS_ORDER=anthropic,groq,gemini`: responde el primero disponible. Cada uno necesita su clave (`ANTHROPIC_API_KEY` es de pago, con tope `PAID_BUDGET_USD`). El modelo de Claude es Haiku 5.5 (`ANTHROPIC_MODEL`).
+- Moderación: un modelo pequeño de Claude, con la misma `ANTHROPIC_API_KEY`.
+- Voz: Groq Orpheus (gratis, con cuota diaria) primero; si falla o se agota, la respuesta la lee la voz del navegador.
 
 **Límite diario:** `DAILY_LIMIT_MINUTES=20`. Cuenta el audio del usuario más el de la respuesta, por día en la zona horaria del usuario (la de la racha). Al alcanzarlo, `POST .../turns` responde 429 `daily_limit_reached` sin gastar ninguna llamada. El turno que cruza el límite sí termina; el siguiente se rechaza.
 

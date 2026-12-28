@@ -185,7 +185,7 @@ class ProviderUsage(Base):
     __tablename__ = "provider_usage"
 
     day: Mapped[date] = mapped_column(Date, primary_key=True)
-    provider: Mapped[str] = mapped_column(String(16), primary_key=True)  # groq, gemini, openai
+    provider: Mapped[str] = mapped_column(String(16), primary_key=True)  # groq, gemini, anthropic
     capability: Mapped[str] = mapped_column(String(8), primary_key=True)  # llm, stt, tts
     use: Mapped[str] = mapped_column(String(16), primary_key=True)  # conversation, analysis
     requests: Mapped[int] = mapped_column(default=0, server_default="0")

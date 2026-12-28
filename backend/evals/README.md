@@ -4,11 +4,11 @@ Casos de prueba con respuesta esperada conocida, para medir la calidad del tutor
 
 | Conjunto | Datos | Qué mide | Quién responde |
 |---|---|---|---|
-| `grammar` | `grammar/cases.jsonl` (40 frases: 34 con errores, 6 correctas) | precisión, recall, corrección, falsos positivos; 3 repeticiones | router de la app, uso "analysis" (OpenAI primero, después Groq y Gemini) |
+| `grammar` | `grammar/cases.jsonl` (40 frases: 34 con errores, 6 correctas) | precisión, recall, corrección, falsos positivos; 3 repeticiones | router de la app, uso "analysis" (Claude primero, después Groq y Gemini) |
 | `judges` | `judges/cases.jsonl` (15 casos) | coincidencia del juez con una persona en "darse a entender" y "listening" | router, uso "analysis" |
 | `pronunciation` | `grammar/pronunciation_cases.jsonl` + `grammar/audio/` (8 audios) | si las palabras mal pronunciadas a propósito salen como "palabras que costaron" | Azure Speech (sin router ni respaldo) |
 | `rag` | `rag/cases.jsonl`, `rag/cases_fragments.jsonl` | personalización: si se adjunta la regla gramatical correcta (precisión, cobertura, regla falsa) y el barrido de umbrales | embeddings de Gemini + PostgreSQL |
-| `wer` | `audio/latency/*.ogg` + `manifest.csv` (20 audios) | WER del reconocimiento de voz, global, por audio, por condición, por acento y por hablante | router de STT (Groq Whisper, respaldo OpenAI) |
+| `wer` | `audio/latency/*.ogg` + `manifest.csv` (20 audios) | WER del reconocimiento de voz, global, por audio, por condición, por acento y por hablante | router de STT (Groq Whisper, sin respaldo) |
 
 Los **ejercicios personalizados no tienen eval** todavía; el reporte lo dice.
 
@@ -38,13 +38,13 @@ Para RAG se cambia `review` por `rag --yes`. `-e DATABASE_URL` hace falta porque
 
 ## Costo
 
-Las evals usan el router de proveedores de la app, que cae a OpenAI cuando Groq o Gemini se agotan. Para "analysis" la app usa **OpenAI primero**, así que ahí lo normal es pagar. Por eso:
+Las evals usan el router de proveedores de la app, que cae a Claude cuando Groq o Gemini se agotan. Para "analysis" la app usa **Claude primero**, así que ahí lo normal es pagar. Por eso:
 
-1. **Sin `--yes` no se envía nada.** El comando muestra las llamadas y el costo estimado, suponiendo que OpenAI responde todas (el peor caso).
+1. **Sin `--yes` no se envía nada.** El comando muestra las llamadas y el costo estimado, suponiendo que Claude responde todas (el peor caso).
 2. **Si la estimación pasa de `--max-cost`, que por defecto es 2 USD, la corrida no empieza.** Para aceptar un costo mayor hay que subir `--max-cost` a propósito.
-3. **La corrida tiene su propio tope de gasto igual a `--max-cost`.** Al llegar a él, el router deja de usar OpenAI, así que una estimación equivocada no se convierte en una factura sin límite.
+3. **La corrida tiene su propio tope de gasto igual a `--max-cost`.** Al llegar a él, el router deja de usar Claude, así que una estimación equivocada no se convierte en una factura sin límite.
 
-`--llm-order groq,gemini,openai` cambia el orden solo para esa corrida, por ejemplo para medir con los modelos gratis primero. El costo real lo calcula el router con los precios de la configuración (`PRICE_OPENAI_*`); es una estimación, no la factura.
+`--llm-order groq,gemini,anthropic` cambia el orden solo para esa corrida, por ejemplo para medir con los modelos gratis primero. El costo real lo calcula el router con los precios de la configuración (`PRICE_ANTHROPIC_*`); es una estimación, no la factura.
 
 ## Qué guarda cada corrida
 
@@ -154,4 +154,4 @@ python -m scripts.measure_turn_latency        # muestra el plan; no envía nada
 python -m scripts.measure_turn_latency --yes  # 20 turnos en 4 sesiones + 4 aperturas
 ```
 
-Gasta cuota real: cada turno es 1 STT, 1 LLM y 1 TTS. Groq Orpheus tiene unos 100 TTS por día; pasado el tope responde OpenAI, que es de pago y tiene otra latencia. Revisa `tts_provider` en el resumen. Guarda `results/latency/turns-<run_id>.jsonl`.
+Gasta cuota real: cada turno es 1 STT, 1 LLM y 1 TTS. Groq Orpheus tiene unos 100 TTS por día; pasado el tope la respuesta sale sin audio (la lee la voz del navegador). Guarda `results/latency/turns-<run_id>.jsonl`.

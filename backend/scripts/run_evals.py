@@ -29,7 +29,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--yes", action="store_true", help="really send the calls (without it nothing is sent)")
     parser.add_argument("--repeats", type=int, default=None, help="repetitions of the set (grammar: 3 by default)")
     parser.add_argument("--max-cost", type=float, default=DEFAULT_MAX_COST_USD, help="USD: refuse above this estimate, and stop paying at it")
-    parser.add_argument("--llm-order", default=None, help="override LLM_ANALYSIS_ORDER for this run (e.g. groq,gemini,openai)")
+    parser.add_argument("--llm-order", default=None, help="override LLM_ANALYSIS_ORDER for this run (e.g. groq,gemini,anthropic)")
     parser.add_argument("--limit", type=int, default=None, help="only the first N cases (a cheap try)")
     parser.add_argument("--summary", action="store_true", help="review: only print the agreement, ask nothing")
     args = parser.parse_args(argv)

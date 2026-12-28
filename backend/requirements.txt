@@ -8,7 +8,7 @@ google-genai
 groq
 alembic
 langgraph
-openai
+anthropic
 pgvector
 jiwer==4.0.0
 langfuse==5.2.0

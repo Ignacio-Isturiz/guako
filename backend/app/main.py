@@ -44,11 +44,6 @@ def _check_providers() -> None:
     chains.analysis_llm(settings)
     chains.speech_to_text(settings)
     chains.text_to_speech(settings)
-    if settings.openai_api_key is not None and not settings.openai_prices_confirmed:
-        logger.warning(
-            "openai_prices_unconfirmed the cost estimates use default prices that were not verified: "
-            "check platform.openai.com/pricing, set the PRICE_OPENAI_* values and OPENAI_PRICES_CONFIRMED=true"
-        )
 
 
 async def _index_rules() -> None:

@@ -1,6 +1,6 @@
 """Speech-to-text eval: word error rate (WER) of the app's recognizer on evals/audio/latency/*.ogg.
 
-Each audio of manifest.csv is transcribed by the app's own STT chain (the router: Groq Whisper first, OpenAI as the
+Each audio of manifest.csv is transcribed by the app's own STT chain (the router: Groq Whisper, without a
 paid backup) and compared with the manifest's ``text`` using jiwer. WER = (substitutions + deletions + insertions)
 / words in the reference. The global WER pools every word of every audio (not the mean of the per-audio WERs, which
 would let a 4-word audio weigh as much as a 30-word one).
@@ -46,14 +46,11 @@ from scripts.evals.common import (
     new_run_id,
     now_iso,
     served_by,
-    stt_cost,
     with_retries,
 )
 
 AUDIO_DIR = EVALS_DIR / "audio" / "latency"
 MANIFEST = AUDIO_DIR / "manifest.csv"
-# Upper bound used for the cost estimate when an audio's length is unknown (OGG files are not parsed here).
-ESTIMATED_SECONDS_PER_AUDIO = 30.0
 
 _ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
 _TENS = "_ _ twenty thirty forty fifty sixty seventy eighty ninety".split()
@@ -183,9 +180,9 @@ def plan(cfg: Any, repeats: int = 1, limit: int | None = None) -> Plan:
     return Plan(
         "wer",
         calls=len(rows) * repeats,
-        estimated_cost_usd=stt_cost(cfg, ESTIMATED_SECONDS_PER_AUDIO * len(rows) * repeats),
+        estimated_cost_usd=0.0,  # speech to text only runs on Groq, which is free
         notes=[
-            f"{len(rows)} audios, STT order '{cfg.stt_order}' (Groq {cfg.stt_model} first, free); estimate assumes OpenAI answers all, {ESTIMATED_SECONDS_PER_AUDIO:.0f} s each",
+            f"{len(rows)} audios, STT order '{cfg.stt_order}' (Groq {cfg.stt_model} first, free)",
             f"missing audio: {', '.join(missing) or 'none'}; not in the manifest (ignored): {', '.join(unlisted_audio(rows)) or 'none'}",
         ],
     )
