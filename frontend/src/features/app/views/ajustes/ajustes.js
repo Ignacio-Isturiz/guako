@@ -156,9 +156,16 @@ export default {
     scope.listen(root, 'change', (e) => {
       const el = e.target
       if (el.matches('input[type=radio]')) {
-        setSetting(el.name, el.value)
-        root.querySelectorAll(`input[name="${el.name}"]`).forEach((r) => r.closest('.opt').classList.toggle('is-on', r.checked))
-        toast(t('app.settings.saved'))
+        const before = settings()[el.name]
+        const choose = (value) => {
+          setSetting(el.name, value)
+          root.querySelectorAll(`input[name="${el.name}"]`).forEach((r) => {
+            r.checked = r.value === value
+            r.closest('.opt').classList.toggle('is-on', r.checked)
+          })
+        }
+        choose(el.value)
+        toast(t('app.settings.saved'), { action: { label: t('app.undo'), onClick: () => choose(before) } })
       } else if (el.id === 'audioConsent') {
         // Se guarda en el servidor (es la prueba de la autorización); si falla, el interruptor vuelve atrás.
         const on = el.checked

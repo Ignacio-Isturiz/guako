@@ -1,0 +1,62 @@
+.party {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.party i {
+  position: absolute;
+  top: -14px;
+  left: var(--x);
+  width: 9px;
+  height: 14px;
+  border-radius: 3px;
+  background: var(--c);
+  opacity: 0;
+  animation: party 1.9s var(--d) cubic-bezier(0.2, 0.6, 0.5, 1);
+}
+@keyframes party {
+  0% { opacity: 1; transform: none; }
+  75% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--s), 420px) rotate(var(--r)); }
+}
+.party__art {
+  width: 190px;
+  height: 190px;
+  margin: 0 auto 1rem;
+  border-radius: 40px;
+  box-shadow: 0 14px 30px rgba(11, 42, 107, 0.2);
+  animation: party-pop 0.7s var(--ease-spring);
+}
+@keyframes party-pop {
+  from { scale: 0.4; rotate: -14deg; }
+}
+.party__streak {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  margin: 1rem 0 0.8rem;
+  font: 800 1.1rem var(--font-display);
+  color: var(--navy);
+}
+.party__streak .ic {
+  color: var(--red);
+}
+.party__streak strong {
+  font-size: 1.7rem;
+  line-height: 1;
+}
+.modal--party .btn--block {
+  margin-top: 1rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .party {
+    display: none;
+  }
+  .party__art {
+    animation: none;
+  }
+}

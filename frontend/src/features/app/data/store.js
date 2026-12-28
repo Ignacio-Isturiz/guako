@@ -157,6 +157,14 @@ export function practiceMark(id, ok) {
   persist()
 }
 
+// Devuelve la práctica de un elemento a como estaba (para «Deshacer»)
+export function practiceRestore(id, previous) {
+  const p = read().practice
+  if (previous) p[id] = previous
+  else delete p[id]
+  persist()
+}
+
 /* ---------- Ajustes, nivel y estado general ---------- */
 export const settings = () => read().settings
 export function setSetting(key, value) {

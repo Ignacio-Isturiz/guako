@@ -6,6 +6,7 @@ import { speak, canSpeak } from '@/features/app/services/tts.js'
 import { toast } from '@/features/app/components/toast/toast.js'
 import { createWordPractice } from './word-practice.js'
 import { ring } from '@/features/app/components/ring/ring.js'
+import { errorState } from '@/features/app/components/empty-state/empty-state.js'
 import { icon } from '@/features/app/components/icon/icon.js'
 import { esc } from '@/features/app/utils/html.js'
 import { aspectName, ASPECT_COLOR, toneText } from '@/features/app/utils/scores.js'
@@ -20,11 +21,7 @@ const loading = () => `
     <p>${t('app.report.analyzing')}</p>
   </div>`
 
-const failed = (err) => `
-  <div class="card empty">
-    <p role="alert">${esc(errorText(err))}</p>
-    <button class="btn btn--primary" type="button" data-retry>${t('app.report.live.retry')}</button>
-  </div>`
+const failed = (err) => errorState(errorText(err))
 
 function scoreCard(a, dim) {
   const score = dim.score

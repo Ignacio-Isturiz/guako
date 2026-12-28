@@ -12,9 +12,10 @@
   align-items: center;
   gap: 0.6rem;
   padding: 0.7rem 1rem;
-  border: 2px solid var(--app-line);
+  border: 1px solid var(--glass-line);
   border-radius: 999px;
-  background: #fff;
+  background: var(--glass);
+  box-shadow: var(--glass-shadow);
   color: rgba(11, 27, 68, 0.55);
 }
 .search input {
@@ -36,9 +37,9 @@
 }
 .chipbtn {
   padding: 0.5rem 0.9rem;
-  border: 2px solid var(--app-line);
+  border: 1px solid var(--glass-line);
   border-radius: 999px;
-  background: #fff;
+  background: var(--glass);
   color: var(--navy);
   font: 800 0.88rem var(--font-body);
   cursor: pointer;
@@ -67,15 +68,14 @@
   align-items: center;
   gap: 1rem;
   padding: 0.9rem 1.1rem;
-  background: #fff;
-  border-radius: 20px;
-  border: 1px solid rgba(11, 42, 107, 0.05);
-  box-shadow: 0 8px 22px rgba(11, 42, 107, 0.07);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  background: var(--glass);
+  border-radius: 24px;
+  border: 1px solid var(--glass-line);
+  box-shadow: var(--glass-shadow);
+  transition: transform 0.2s ease;
 }
 .conv:hover {
   transform: translateY(-2px);
-  box-shadow: 0 14px 30px rgba(11, 42, 107, 0.12);
 }
 .conv .thumb {
   width: 64px;

@@ -3,6 +3,7 @@ import { t } from '@/core/i18n.js'
 import { TOPICS } from '@/features/app/data/seed.js'
 import { conversations, aspectStatus } from '@/features/app/data/store.js'
 import { ring } from '@/features/app/components/ring/ring.js'
+import { emptyState, talkButton } from '@/features/app/components/empty-state/empty-state.js'
 import { icon } from '@/features/app/components/icon/icon.js'
 import { esc } from '@/features/app/utils/html.js'
 import { roleArt as art } from '@/shared/assets/illustrations/index.js'
@@ -39,6 +40,7 @@ function row(c) {
 
 // 8. Mis conversaciones: fecha, tema y puntaje general, con acceso al informe y a la revisión
 export default {
+  refresh: true,
   head: () => ({ eyebrow: t('app.list.eyebrow'), title: t('app.list.title') }),
   render() {
     if (!DEMO_MODE) return renderLiveList() // con backend, el historial real
@@ -51,7 +53,7 @@ export default {
         </div>
       </div>
       <p class="listcount" id="count"></p>
-      <ul class="convlist" id="list"></ul>`
+      <ul class="convlist stagger" id="list"></ul>`
   },
   init(root, _p, scope) {
     if (!DEMO_MODE) return initLiveList(root, scope)
@@ -67,11 +69,10 @@ export default {
       const items = all.filter((c) => (topic === 'all' || c.topicId === topic) && (!term || topicName(c).toLowerCase().includes(term)))
       count.textContent = t('app.list.count', { n: items.length })
       if (!all.length) {
-        list.innerHTML = `<li class="card empty"><p>${t('app.list.empty')}</p>
-          <button class="btn btn--primary" type="button" data-nav="/app/preparar">${icon('mic', 18)}${t('app.list.emptyBtn')}</button></li>`
+        list.innerHTML = `<li>${emptyState({ art: 'pena', text: t('app.list.empty'), action: talkButton(t('app.list.emptyBtn')) })}</li>`
         count.textContent = ''
       } else if (!items.length) {
-        list.innerHTML = `<li class="card empty"><p>${t('app.list.noResults')}</p></li>`
+        list.innerHTML = `<li>${emptyState({ art: 'entender', text: t('app.list.noResults') })}</li>`
       } else {
         list.innerHTML = items.map(row).join('')
       }
@@ -86,6 +87,7 @@ export default {
     })
     scope.listen(root.querySelector('#q'), 'input', (e) => {
       q = e.target.value
+      list.classList.remove('stagger')
       paint()
     })
     paint()

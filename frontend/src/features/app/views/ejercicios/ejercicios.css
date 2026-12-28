@@ -220,6 +220,22 @@
 }
 
 /* Resumen */
+.ex__summary .card__title {
+  justify-content: center;
+}
+.ex__summary {
+  text-align: center;
+}
+.ex__summary .party__art {
+  margin-bottom: 0;
+}
+.ex__summary .ex__actions {
+  justify-content: center;
+}
+.ex__summary .ex__focus {
+  justify-self: center;
+  text-align: left;
+}
 .ex__score {
   margin: 0;
   font: 800 1.3rem var(--font-display);

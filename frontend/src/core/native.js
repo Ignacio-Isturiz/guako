@@ -5,6 +5,7 @@
 // - Barra de estado: texto oscuro sobre las pantallas claras de la app y claro sobre las azules
 //   (landing, acceso, conversación, páginas legales).
 // - haptic(): vibración corta (al empezar y soltar el botón de hablar).
+// - hapticResult(): vibración de acierto o de error; en la web usa la del navegador si existe.
 import { Capacitor } from '@capacitor/core'
 
 export const isNative = Capacitor.isNativePlatform()
@@ -21,7 +22,7 @@ export const isInstalledApp = isNative || isStandalone
 // ¿La pantalla actual es clara? (la app, menos la conversación). Landing, acceso, onboarding y
 // conversación son azules. Las barras del sistema se pintan del mismo color que la pantalla.
 const isLightScreen = () => !!document.querySelector('.app') && !document.querySelector('.talk')
-const LIGHT_BG = '#fcf6e8' // fondo de la app (features/app/app.css)
+const LIGHT_BG = '#ffe7a6' // --sky-top: color de arriba del degradado de la app (features/app/app.css)
 const DARK_BG = '#0b2a6b' // --navy
 
 // Web (sobre todo la instalada): <meta name="theme-color"> pinta la barra de estado y la de navegación
@@ -70,6 +71,16 @@ export async function haptic(strength = 'Light') {
   try {
     const { Haptics, ImpactStyle } = await import('@capacitor/haptics')
     await Haptics.impact({ style: ImpactStyle[strength] ?? ImpactStyle.Light })
+  } catch {
+    /* sin vibración: no pasa nada */
+  }
+}
+
+export async function hapticResult(ok) {
+  if (!isNative) return void navigator.vibrate?.(ok ? 30 : [40, 50, 40, 50, 60])
+  try {
+    const { Haptics, NotificationType } = await import('@capacitor/haptics')
+    await Haptics.notification({ type: ok ? NotificationType.Success : NotificationType.Error })
   } catch {
     /* sin vibración: no pasa nada */
   }

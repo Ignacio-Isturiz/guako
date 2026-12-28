@@ -4,6 +4,7 @@ import './app.css'
 import './styles/buttons.css'
 import './styles/card.css'
 import './styles/progress-bar.css'
+import './styles/motion.css'
 import { createScope } from '@/core/lifecycle.js'
 import { t, addMessages } from '@/core/i18n.js'
 import es from './i18n/es.js'
@@ -15,6 +16,8 @@ import { renderShell, updateChrome } from '@/features/app/shell/shell.js'
 import { checkTerms } from '@/features/app/shell/terms-gate.js'
 import { stopSpeaking } from '@/features/app/services/tts.js'
 import { initReminders } from '@/features/app/services/reminders.js'
+import { loadStreak } from '@/features/app/data/streak.js'
+import { initPullRefresh } from '@/features/app/components/pull-refresh/pull-refresh.js'
 import { clearDemo, hideBanner } from '@/features/app/data/store.js'
 import entrar from '@/features/app/views/entrar/entrar.js'
 import inicio from '@/features/app/views/inicio/inicio.js'
@@ -26,6 +29,7 @@ import progreso from '@/features/app/views/progreso/progreso.js'
 import conversaciones from '@/features/app/views/conversaciones/conversaciones.js'
 import practica from '@/features/app/views/practica/practica.js'
 import ejercicios from '@/features/app/views/ejercicios/ejercicios.js'
+import perfil from '@/features/app/views/perfil/perfil.js'
 import ajustes from '@/features/app/views/ajustes/ajustes.js'
 
 // Los textos de la app viven bajo la clave `app` (t('app.home.heroTitle'))
@@ -33,8 +37,8 @@ addMessages({ es, en }, 'app')
 
 export { isAppPath } from './routes.js'
 
-// Cada pantalla exporta { head, render, init } (ver views/)
-const VIEWS = { inicio, preparar, conversacion, informe, revision, progreso, conversaciones, practica, ejercicios, ajustes }
+// Cada pantalla exporta { head, render, init } y, si se puede jalar para actualizar, refresh: true (ver views/)
+const VIEWS = { inicio, preparar, conversacion, informe, revision, progreso, conversaciones, practica, ejercicios, perfil, ajustes }
 
 let container = null
 let shellOn = false // ¿el marco (menú + barra superior) está pintado?
@@ -93,6 +97,7 @@ export function routeApp() {
   if (!shellOn) {
     container.innerHTML = renderShell()
     shellOn = true
+    initPullRefresh(container.querySelector('.app'), { canPull: () => !!VIEWS[matchRoute()?.route.name]?.refresh, onRefresh: refresh })
   }
   const head = view.head(m.params)
   updateChrome(m.route.name, head)
@@ -101,6 +106,13 @@ export function routeApp() {
   view.init?.(host, m.params, viewScope)
   window.scrollTo(0, 0)
   host.focus({ preventScroll: true })
+}
+
+// Jalar para actualizar: trae la racha y vuelve a pintar la pantalla (cada una pide sus datos al abrirse)
+async function refresh() {
+  const path = location.pathname
+  await loadStreak({ force: true })
+  if (container && location.pathname === path) routeApp()
 }
 
 // Acciones del marco (se delegan desde main.js)

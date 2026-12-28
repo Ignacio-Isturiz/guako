@@ -1,14 +1,22 @@
 /* =========================================================================
    Aplicación de Guako
-   Mezcla: estructura de Gurwi (menú lateral, saludo, tarjetas grandes) +
-   suavidad de Aura (tarjetas redondeadas, anillos de puntaje) + la esencia de
-   la landing (papel recortado, cinta, Baloo 2 y los colores de la marca).
+   Fondo con color que se desvanece + superficies de vidrio (tokens --glass-*),
+   con la esencia de la marca: Baloo 2, navy, amarillo, azul y rojo.
    ========================================================================= */
+/* Registrada para que el color de fondo cambie suavemente de una pantalla a otra */
+@property --glow {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: rgba(10, 124, 255, 0.3);
+}
 html.is-app,
 html.is-app body {
-  background: #fcf6e8;
+  background: #fdf9ef;
   scroll-snap-type: none;
   scroll-behavior: auto;
+}
+html.is-app {
+  overscroll-behavior-y: none; /* "Jalar para actualizar" es nuestro (components/pull-refresh) */
 }
 html.is-app body {
   color: var(--ink);
@@ -16,13 +24,44 @@ html.is-app body {
 .app {
   --app-line: rgba(11, 42, 107, 0.1);
   --app-soft: rgba(11, 42, 107, 0.06);
-  --radius: 22px;
+  --radius: 26px;
+  --sky-top: #ffe7a6; /* igual que LIGHT_BG en core/native.js (barra de estado) */
+  --glow: rgba(10, 124, 255, 0.3);
   display: grid;
   grid-template-columns: 252px minmax(0, 1fr);
   min-height: 100vh;
   padding: var(--safe-top) var(--safe-right) 0 var(--safe-left);
-  background-image: radial-gradient(rgba(11, 42, 107, 0.045) 1.6px, transparent 1.8px);
-  background-size: 24px 24px;
+  isolation: isolate;
+  transition: --glow 0.7s ease;
+}
+/* Cada apartado tiene su propio color de fondo */
+.app[data-route='conversaciones'],
+.app[data-route='revision'] {
+  --glow: rgba(94, 92, 255, 0.28);
+}
+.app[data-route='practica'],
+.app[data-route='ejercicios'] {
+  --glow: rgba(255, 92, 70, 0.3);
+}
+.app[data-route='progreso'],
+.app[data-route='informe'] {
+  --glow: rgba(26, 175, 110, 0.3);
+}
+.app[data-route='perfil'],
+.app[data-route='ajustes'] {
+  --glow: rgba(255, 140, 40, 0.34);
+}
+.app::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(180deg, var(--sky-top) 0, rgba(255, 231, 166, 0) 150px),
+    radial-gradient(75% 30% at 96% 20%, var(--glow), transparent),
+    radial-gradient(85% 34% at 0% 26%, rgba(255, 199, 0, 0.42), transparent),
+    radial-gradient(90% 28% at 60% 104%, var(--glow), transparent);
+  pointer-events: none;
 }
 /* Franja fija detrás de la barra de estado del teléfono (hora, batería): el contenido pasa por debajo
    sin mezclarse con ella. En la web mide 0. */
@@ -32,12 +71,36 @@ html.is-app body {
   inset: 0 0 auto 0;
   z-index: 70;
   height: var(--safe-top);
-  background: #fcf6e8;
+  background: var(--sky-top);
   pointer-events: none;
 }
 @media (max-width: 860px) {
   .app {
     grid-template-columns: minmax(0, 1fr);
-    padding-bottom: calc(5.2rem + var(--safe-bottom));
+    padding-bottom: calc(6.4rem + var(--safe-bottom));
   }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass: #fff;
+    --glass-float: #fff;
+    --glass-blur: none;
+  }
+}
+
+/* Los diálogos abiertos desde la app usan el mismo degradado (en la landing siguen siendo de papel) */
+html.is-app .modal__card {
+  border: 1px solid var(--glass-line);
+  border-radius: 30px;
+  background: linear-gradient(180deg, #ffe7a6 0, #fff6df 34%, #fff 75%);
+}
+html.is-app .modal__card::before {
+  top: 10px;
+  width: 44px;
+  height: 5px;
+  margin-left: -22px;
+  border-radius: 9px;
+  background: rgba(11, 42, 107, 0.2);
+  box-shadow: none;
+  transform: none;
 }

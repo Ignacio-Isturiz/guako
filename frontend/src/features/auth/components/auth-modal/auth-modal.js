@@ -1,6 +1,8 @@
 import './auth-modal.css'
 import logo from '@/shared/assets/brand/guako-logo.png'
 import { t } from '@/core/i18n.js'
+import { hapticResult } from '@/core/native.js'
+import { shake } from '@/core/motion.js'
 import { navigate } from '@/core/router.js'
 import { createModal } from '@/shared/components/modal/modal.js'
 import { auth, AuthError, isEmail, isUsername, isStrongEnough, passwordScore, setSession } from '@/features/auth/service.js'
@@ -45,7 +47,7 @@ const head = (title, sub) => `
 
 const formError = () => `<p class="form__error" role="alert" ${state.formError ? '' : 'hidden'}>${esc(state.formError)}</p>`
 
-function field({ name, label, type = 'text', autocomplete = 'off', hint = '', focus = false, inputmode = '' }) {
+function field({ name, label, type = 'text', autocomplete = 'off', hint = '', placeholder = '', focus = false, inputmode = '' }) {
   const err = state.errors[name]
   const pw = type === 'password'
   return `
@@ -53,7 +55,7 @@ function field({ name, label, type = 'text', autocomplete = 'off', hint = '', fo
       <label for="f-${name}">${label}</label>
       <div class="field__box">
         <input id="f-${name}" name="${name}" type="${type}" value="${esc(state.values[name] ?? '')}"
-          autocomplete="${autocomplete}" ${inputmode ? `inputmode="${inputmode}"` : ''}
+          ${placeholder ? `placeholder="${esc(placeholder)}"` : ''} autocomplete="${autocomplete}" ${inputmode ? `inputmode="${inputmode}"` : ''}
           ${err ? 'aria-invalid="true"' : ''} aria-describedby="e-${name}" ${focus ? 'data-autofocus' : ''} />
         ${pw ? `<button type="button" class="field__eye" data-toggle="${name}" aria-label="${t('auth.show')}" aria-pressed="false">${EYE}</button>` : ''}
       </div>
@@ -71,7 +73,7 @@ const views = {
     ${head(t('auth.login.title'), t('auth.login.subtitle'))}
     <form class="form" novalidate data-form="login">
       ${formError()}
-      ${field({ name: 'email', label: t('auth.login.email'), type: 'email', autocomplete: 'email', inputmode: 'email', focus: true })}
+      ${field({ name: 'email', label: t('auth.login.email'), type: 'email', autocomplete: 'email', inputmode: 'email', placeholder: t('auth.emailExample'), focus: true })}
       ${field({ name: 'password', label: t('auth.login.password'), type: 'password', autocomplete: 'current-password' })}
       ${submit(t('auth.login.submit'))}
     </form>
@@ -82,8 +84,8 @@ const views = {
     ${head(t('auth.register.title'), t('auth.register.subtitle'))}
     <form class="form" novalidate data-form="register">
       ${formError()}
-      ${field({ name: 'username', label: t('auth.register.username'), autocomplete: 'username', hint: t('auth.register.usernameHint'), focus: true })}
-      ${field({ name: 'email', label: t('auth.register.email'), type: 'email', autocomplete: 'email', inputmode: 'email' })}
+      ${field({ name: 'username', label: t('auth.register.username'), autocomplete: 'username', placeholder: t('auth.usernameExample'), hint: t('auth.register.usernameHint'), focus: true })}
+      ${field({ name: 'email', label: t('auth.register.email'), type: 'email', autocomplete: 'email', inputmode: 'email', placeholder: t('auth.emailExample') })}
       ${field({ name: 'password', label: t('auth.register.password'), type: 'password', autocomplete: 'new-password', hint: t('auth.register.hint') })}
       ${meter()}
       ${field({ name: 'confirm', label: t('auth.register.confirm'), type: 'password', autocomplete: 'new-password' })}
@@ -117,7 +119,10 @@ function go(view) {
 
 function bind() {
   const body = modal.body
-  body.querySelectorAll('input[name]').forEach((inp) => inp.addEventListener('input', onInput))
+  body.querySelectorAll('input[name]').forEach((inp) => {
+    inp.addEventListener('input', onInput)
+    inp.addEventListener('blur', onBlur)
+  })
   body.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => go(b.dataset.go)))
   body.querySelectorAll('[data-toggle]').forEach((b) =>
     b.addEventListener('click', () => {
@@ -130,6 +135,37 @@ function bind() {
     }),
   )
   body.querySelector('form[data-form]')?.addEventListener('submit', onSubmit)
+}
+
+// El formulario falló: se sacude y el celular vibra
+function rejectForm() {
+  shake(modal.body)
+  hapticResult(false)
+}
+
+// Lo que está mal escrito en un campo (vacío no cuenta: eso se revisa al enviar)
+function fieldError(name) {
+  const v = state.values
+  const value = String(v[name] ?? '').trim()
+  if (!value) return ''
+  if (name === 'email' && !isEmail(value)) return t('auth.errors.email')
+  if (state.view !== 'register') return ''
+  if (name === 'username' && !isUsername(value)) return t('auth.errors.username')
+  if (name === 'password' && !isStrongEnough(v.password)) return t('auth.errors.password')
+  if (name === 'confirm' && v.confirm !== v.password) return t('auth.errors.mismatch')
+  return ''
+}
+
+// Al salir de un campo se avisa del error ahí mismo, sin esperar a enviar
+// (con una pausa: si salió para tocar un botón, el aviso no debe moverlo bajo el dedo).
+function onBlur(e) {
+  const input = e.target
+  setTimeout(() => {
+    const msg = input.isConnected && document.activeElement !== input && fieldError(input.name)
+    if (!msg || state.loading) return
+    state.errors[input.name] = msg
+    showErrors()
+  }, 200)
 }
 
 function onInput(e) {
@@ -216,6 +252,7 @@ async function onSubmit(e) {
   showErrors()
   if (Object.keys(errors).length) {
     modal.body.querySelector(`#f-${Object.keys(errors)[0]}`)?.focus()
+    rejectForm()
     return
   }
   setFormError('')
@@ -245,6 +282,7 @@ async function onSubmit(e) {
       setFormError(msgFor(err))
     }
     setLoading(false)
+    rejectForm()
   }
 }
 

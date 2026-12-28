@@ -30,9 +30,9 @@
   align-items: flex-start;
   gap: 0.7rem;
   padding: 0.9rem 1rem;
-  border: 3px solid rgba(11, 42, 107, 0.1);
-  border-radius: 18px;
-  background: #fff;
+  border: 2px solid rgba(11, 42, 107, 0.1);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.6);
   cursor: pointer;
   transition: border-color 0.2s ease, background-color 0.2s ease;
 }
@@ -135,7 +135,7 @@
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
-  transition: transform 0.2s ease;
+  transition: transform 0.4s var(--ease-spring);
 }
 .switch input:checked ~ .switch__track {
   background: #1aa05a;

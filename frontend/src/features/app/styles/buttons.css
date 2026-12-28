@@ -51,6 +51,23 @@
   transform: none;
   box-shadow: none;
 }
-.app .btn {
+html.is-app .btn {
   gap: 0;
+}
+/* Dentro de la app los botones son planos, con brillo de vidrio, y ceden al tocarlos */
+html.is-app .btn {
+  transition: scale 0.35s var(--ease-spring), background-color 0.25s ease, border-color 0.25s ease;
+}
+html.is-app .btn:hover {
+  transform: none;
+  scale: 1.02;
+}
+html.is-app .btn:active {
+  scale: 0.94;
+}
+html.is-app .btn:not(.btn--outline, .btn--glass, [disabled]) {
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.45), 0 8px 18px rgba(11, 42, 107, 0.16);
+}
+html.is-app .btn--outline {
+  background: rgba(255, 255, 255, 0.6);
 }

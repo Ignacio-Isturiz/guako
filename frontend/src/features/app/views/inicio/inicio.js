@@ -2,18 +2,29 @@ import './inicio.css'
 import logo from '@/shared/assets/brand/guako-logo.png'
 import { t } from '@/core/i18n.js'
 import { getSession } from '@/features/auth/index.js'
-import { conversations, lastConversation, practiceItems } from '@/features/app/data/store.js'
-import { streak } from '@/features/app/data/streak.js'
+import { conversations, practiceItems } from '@/features/app/data/store.js'
 import { ring } from '@/features/app/components/ring/ring.js'
 import { icon } from '@/features/app/components/icon/icon.js'
+import { streakCard, watchStreakCard } from '@/features/app/components/streak-card/streak-card.js'
 import { esc } from '@/features/app/utils/html.js'
-import { roleArt as art } from '@/shared/assets/illustrations/index.js'
-import { topicName, fmtDate, fmtWeekday, greeting, firstName } from '@/features/app/utils/format.js'
-import { tone, ASPECT_COLOR } from '@/features/app/utils/scores.js'
+import { roleArt as art, guakoArt } from '@/shared/assets/illustrations/index.js'
+import { topicName, fmtDate, greeting, firstName } from '@/features/app/utils/format.js'
+import { tone } from '@/features/app/utils/scores.js'
 import { DEMO_MODE } from '@/features/app/data/config.js'
 import { loadHistory } from '@/features/app/data/history.js'
 
 const RING_COLOR = { high: '#1aa05a', mid: '#f0a500', low: '#e8201a' }
+
+// Fotos de Guako de la tarjeta principal (móvil)
+const PHOTOS = ['viajes', 'entrevistador', 'mesero', 'vida-diaria']
+
+// Práctica rápida: cada acceso abre un tipo de práctica distinto
+const QUICK = [
+  { id: 'listening', art: 'ritmo', path: '/app/practica?modo=escucha' },
+  { id: 'pronunciation', art: 'pronunciacion', path: '/app/practica?modo=palabras' },
+  { id: 'phrases', art: 'entender', path: '/app/practica?modo=frases' },
+  { id: 'mistakes', art: 'gramatica', path: '/app/ejercicios' },
+]
 
 // Mini gráfica de los últimos puntajes generales
 function sparkline(list) {
@@ -33,96 +44,100 @@ function sparkline(list) {
     <circle cx="${lx}" cy="${ly}" r="5.5" fill="#0a7cff" stroke="#fff" stroke-width="3"/></svg>`
 }
 
-function streakCard() {
-  const s = streak()
-  const label = s.count === 0 ? t('app.home.streakNone') : s.count === 1 ? t('app.home.streakOne') : t('app.home.streakMany', { n: s.count })
-  const note =
-    s.status === 'done'
-      ? t('app.home.streakToday')
-      : s.status === 'recoverable'
-        ? t('app.home.streakRecover', { n: s.recoveriesLeft })
-        : s.status === 'pending'
-          ? t('app.home.streakKeep')
-          : t('app.home.streakStart')
-  return `
-    <article class="card streak ${s.status === 'recoverable' ? 'is-risk' : ''}" id="streakCard">
-      <h2 class="card__eyebrow">${t('app.home.streakTitle')}</h2>
-      <div class="streak__big ${s.count ? 'is-on' : ''}">${icon('flame', 44)}<strong>${s.count}</strong></div>
-      <p class="streak__text"><b>${label}</b><br />${note}</p>
-      <p class="streak__lives">${icon('flame', 14)}${t('app.home.streakLives', { n: s.recoveriesLeft, max: s.recoveriesMax })}</p>
-      <div class="week" aria-hidden="true">
-        ${s.week
-          .map(
-            (d) => `<span class="week__day ${d.done ? 'is-done' : ''} ${d.recovered ? 'is-saved' : ''} ${d.isToday ? 'is-today' : ''}">
-              <i>${d.done ? icon('check', 14) : ''}</i><small>${fmtWeekday(d.date)}</small></span>`,
-          )
-          .join('')}
-      </div>
-    </article>`
-}
-
+// Última conversación: undefined = cargando, null = aún no hay ninguna
 function lastCard(c) {
-  if (!c) {
-    return `
-      <article class="card last last--empty" id="lastCard">
-        <h2 class="card__eyebrow">${t('app.home.lastTitle')}</h2>
-        <img src="${logo}" alt="" width="72" height="72" />
-        <p>${t('app.home.lastEmpty')}</p>
-        <button class="btn btn--primary" type="button" data-nav="/app/preparar">${t('app.home.heroBtn')}</button>
-      </article>`
-  }
-  return `
-    <article class="card last" id="lastCard">
+  const wrap = (html, cls = '') => `
+    <article class="card last ${cls}" id="lastCard">
       <h2 class="card__eyebrow">${t('app.home.lastTitle')}</h2>
+      ${html}
+    </article>`
+  if (c === undefined) {
+    return wrap(`
+      <div class="last__row" aria-hidden="true">
+        <span class="skel last__skel"></span>
+        <div class="last__info"><span class="skel" style="width:55%;height:20px"></span><span class="skel" style="width:80%;height:14px;margin-top:10px"></span></div>
+      </div>`)
+  }
+  if (!c) {
+    return wrap(`
+      <button class="last__row last__row--empty" type="button" data-nav="/app/preparar">
+        <span class="thumb"><img src="${logo}" alt="" width="72" height="72" /></span>
+        <span class="last__info">${t('app.home.lastEmpty')}</span>
+        ${icon('next', 20)}
+      </button>`)
+  }
+  const path = c.ended === false ? `/app/revision/${c.id}` : `/app/informe/${c.id}` // sin terminar no hay informe
+  return wrap(`
       <div class="last__row">
         <div class="thumb"><img src="${art(c.art)}" alt="" width="120" height="120" /></div>
         <div class="last__info">
-          <h3>${esc(topicName(c))}</h3>
+          <h3><a class="last__link" href="${path}" data-nav="${path}">${esc(topicName(c))}</a></h3>
           <p>${fmtDate(c.date)} · ${t('app.list.min', { n: c.durationMin })} · <span class="chip chip--sm">${c.level}</span></p>
         </div>
-        ${c.overall != null ? ring(c.overall, { size: 92, stroke: 10, color: RING_COLOR[tone(c.overall)], sub: t('app.home.overall') }) : ''}
+        ${c.overall != null ? ring(c.overall, { size: 64, stroke: 7, color: RING_COLOR[tone(c.overall)] }) : `<span class="last__go">${icon('next', 20)}</span>`}
       </div>
       <div class="last__actions">
-        <button class="btn btn--navy" type="button" data-nav="/app/informe/${c.id}">${t('app.home.report')}</button>
+        ${c.ended === false ? '' : `<button class="btn btn--navy" type="button" data-nav="/app/informe/${c.id}">${t('app.home.report')}</button>`}
         <button class="btn btn--outline" type="button" data-nav="/app/revision/${c.id}">${t('app.home.review')}</button>
-      </div>
-    </article>`
+      </div>`)
 }
 
-// 2. Inicio: botón principal, racha y acceso rápido a la última conversación
+const quickCard = (q) => `
+  <a class="quick__item quick__item--${q.id}" href="${q.path}" data-nav="${q.path}">
+    <img src="${guakoArt(q.art)}" alt="" width="160" height="160" />
+    <span>${t(`app.home.quick.${q.id}`)}</span>
+  </a>`
+
+// 2. Inicio. En móvil: hablar, última conversación y práctica rápida (la racha va en la barra superior y en Perfil).
+// En escritorio se suman la racha, el progreso y lo que hay para practicar.
 export default {
+  refresh: true,
   head: () => ({ eyebrow: greeting(), title: firstName(getSession()?.name) }),
   init(root, _params, scope) {
+    watchStreakCard(root, scope)
+    if (DEMO_MODE) return
     // Con backend, la última conversación y la gráfica llegan del historial real
-    if (!DEMO_MODE) {
-      let gone = false
-      scope.onCleanup(() => (gone = true))
-      loadHistory()
-        .then((list) => {
-          if (gone) return
-          root.querySelector('#lastCard')?.replaceWith(...new DOMParser().parseFromString(lastCard(list[0] || null), 'text/html').body.children)
-          const box = root.querySelector('#sparkBox')
-          if (box) box.innerHTML = sparkline(list) || '<div class="spark spark--empty"></div>'
-        })
-        .catch((err) => console.warn('No se pudo cargar el historial', err)) // se queda lo que ya se ve
+    let gone = false
+    scope.onCleanup(() => (gone = true))
+    const paint = (list) => {
+      if (gone) return
+      root.querySelector('#lastCard').outerHTML = lastCard(list[0] || null)
+      root.querySelector('#sparkBox').innerHTML = sparkline(list) || '<div class="spark spark--empty"></div>'
     }
-    // Cuando llega el estado del servidor, se repinta solo la tarjeta de la racha
-    scope.listen(window, 'streakchange', () => {
-      const card = root.querySelector('#streakCard')
-      if (card) card.outerHTML = streakCard()
+    const load = () =>
+      loadHistory()
+        .then(paint)
+        .catch((err) => {
+          console.warn('No se pudo cargar el historial', err)
+          const row = root.querySelector('#lastCard .last__row')
+          if (gone || !row) return
+          row.outerHTML = `
+            <button class="last__row last__row--empty" type="button" data-reload>
+              <span class="thumb"><img src="${guakoArt('miedo')}" alt="" width="72" height="72" /></span>
+              <span class="last__info" role="alert">${t('app.home.lastError')}</span>
+              ${icon('repeat', 20)}
+            </button>`
+        })
+    scope.listen(root, 'click', (e) => {
+      if (!e.target.closest('[data-reload]')) return
+      root.querySelector('#lastCard').outerHTML = lastCard(undefined)
+      load()
     })
+    load()
   },
   render() {
     const name = firstName(getSession()?.name)
     const list = DEMO_MODE ? conversations() : [] // con backend se llena al cargar el historial
-    const last = list[0] || null
     const words = practiceItems().length
     return `
       <section class="hero-card" aria-labelledby="homeHero">
         <div class="hero-card__copy">
           <h2 id="homeHero">${t('app.home.heroTitle')}</h2>
           <p>${t('app.home.heroText')}</p>
-          <button class="btn btn--primary btn--lg" type="button" data-nav="/app/preparar">${icon('mic', 22)}${t('app.home.heroBtn')}</button>
+          <button class="btn btn--primary btn--lg hero-card__btn" type="button" data-nav="/app/preparar">${icon('mic', 22)}<span>${t('app.home.heroBtn')}</span></button>
+        </div>
+        <div class="hero-card__photos" aria-hidden="true">
+          ${PHOTOS.map((p) => `<img src="${art(p)}" alt="" width="90" height="90" />`).join('')}
         </div>
         <div class="hero-card__art" aria-hidden="true">
           <span class="hero-card__bubble">${esc(t('app.home.bubble', { name }))}</span>
@@ -133,8 +148,16 @@ export default {
       </section>
 
       <div class="grid grid--home">
-        ${streakCard()}
-        ${lastCard(last)}
+        ${lastCard(DEMO_MODE ? list[0] || null : undefined)}
+        <div class="home-extra">${streakCard()}</div>
+      </div>
+
+      <section aria-labelledby="quickTitle">
+        <h2 class="card__eyebrow" id="quickTitle">${t('app.home.quickTitle')}</h2>
+        <div class="quick stagger">${QUICK.map(quickCard).join('')}</div>
+      </section>
+
+      <div class="grid grid--home home-extra">
         <article class="card mini">
           <h2 class="card__eyebrow">${t('app.home.progressTitle')}</h2>
           <div id="sparkBox">${sparkline(list) || `<div class="spark spark--empty"></div>`}</div>

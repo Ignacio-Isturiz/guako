@@ -3,6 +3,8 @@
 import { t } from '@/core/i18n.js'
 import { listSessions, errorText } from '@/features/app/data/sessions-api.js'
 import { artOf, minutesOf } from '@/features/app/data/history.js'
+import { emptyState, errorState, talkButton } from '@/features/app/components/empty-state/empty-state.js'
+import { skeletonRow, loadingLabel } from '@/features/app/components/skeleton/skeleton.js'
 import { icon } from '@/features/app/components/icon/icon.js'
 import { esc } from '@/features/app/utils/html.js'
 import { roleArt as art } from '@/shared/assets/illustrations/index.js'
@@ -35,13 +37,15 @@ function row(s) {
     </li>`
 }
 
+const loading = () => `<li>${loadingLabel(t('app.list.live.loading'))}${skeletonRow()}</li>${`<li>${skeletonRow()}</li>`.repeat(3)}`
+
 export function renderLiveList() {
   return `
     <div class="listbar">
       <label class="search">${icon('search', 20)}<input type="search" id="q" placeholder="${esc(t('app.list.search'))}" aria-label="${esc(t('app.list.search'))}" /></label>
     </div>
     <p class="listcount" id="count"></p>
-    <ul class="convlist" id="list" aria-live="polite"><li class="card empty"><p>${icon('spinner', 22)} ${t('app.list.live.loading')}</p></li></ul>`
+    <ul class="convlist" id="list">${loading()}</ul>`
 }
 
 export function initLiveList(root, scope) {
@@ -57,10 +61,9 @@ export function initLiveList(root, scope) {
     const items = all.filter((s) => !term || `${s.topic} ${s.role ?? ''}`.toLowerCase().includes(term))
     count.textContent = all.length ? t('app.list.count', { n: items.length }) : ''
     if (!all.length) {
-      list.innerHTML = `<li class="card empty"><p>${t('app.list.empty')}</p>
-        <button class="btn btn--primary" type="button" data-nav="/app/preparar">${icon('mic', 18)}${t('app.list.emptyBtn')}</button></li>`
+      list.innerHTML = `<li>${emptyState({ art: 'pena', text: t('app.list.empty'), action: talkButton(t('app.list.emptyBtn')) })}</li>`
     } else if (!items.length) {
-      list.innerHTML = `<li class="card empty"><p>${t('app.list.noResults')}</p></li>`
+      list.innerHTML = `<li>${emptyState({ art: 'entender', text: t('app.list.noResults') })}</li>`
     } else {
       list.innerHTML = items.map(row).join('')
     }
@@ -69,20 +72,24 @@ export function initLiveList(root, scope) {
   const load = async () => {
     try {
       all = await listSessions()
-      if (!gone) paint()
+      if (gone) return
+      list.classList.add('stagger') // solo al llegar; al buscar no se repite la entrada
+      paint()
     } catch (err) {
       if (gone) return
       count.textContent = ''
-      list.innerHTML = `<li class="card empty"><p role="alert">${esc(errorText(err))}</p>
-        <button class="btn btn--primary" type="button" data-retry>${t('app.report.live.retry')}</button></li>`
+      list.innerHTML = `<li>${errorState(errorText(err))}</li>`
     }
   }
 
   scope.listen(root, 'click', (e) => {
-    if (e.target.closest('[data-retry]')) load()
+    if (!e.target.closest('[data-retry]')) return
+    list.innerHTML = loading()
+    load()
   })
   scope.listen(root.querySelector('#q'), 'input', (e) => {
     q = e.target.value
+    list.classList.remove('stagger')
     paint()
   })
   load()
